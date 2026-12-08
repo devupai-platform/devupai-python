@@ -8,17 +8,25 @@ checked statically only. ``test_typing_module_imports`` is the one test that run
 from __future__ import annotations
 
 import inspect
-from typing import Literal, assert_type
+from typing import Any, Literal, assert_type
+
+from pydantic import BaseModel
 
 from devupai import (
     APIResponse,
     AsyncBinaryResponse,
+    AsyncChatCompletionStream,
     AsyncDevupAI,
     AsyncStream,
     BinaryResponse,
+    ChatCompletionStream,
+    ChatCompletionToolRunResult,
     DevupAI,
+    RateLimitInfo,
     Stream,
     construct_webhook_event,
+    parse_rate_limit,
+    pydantic_function_tool,
     verify_webhook_signature,
 )
 from devupai.types import (
@@ -26,11 +34,14 @@ from devupai.types import (
     BalanceResponse,
     ChatCompletion,
     ChatCompletionChunk,
+    ChatCompletionTokenCountResponse,
     EmbeddingCreateResponse,
     HealthResponse,
     ImageGenerateResponse,
     ModelListResponse,
     ModelObject,
+    ParsedChatCompletion,
+    ReferenceAudioUploadResponse,
     RerankCreateResponse,
     ResponseObject,
     ResponseStreamEvent,
@@ -525,11 +536,111 @@ async def _check_async(client: AsyncDevupAI) -> None:
     )
 
 
+class _StructuredAnswer(BaseModel):
+    answer: str
+
+
+class _LookupArgs(BaseModel):
+    query: str
+
+
+def _check_sync_v11(client: DevupAI) -> None:
+    """v1.1.0: count_tokens, parse, stream helper, run_tools, upload_reference, rate_limit."""
+    assert_type(
+        client.chat.completions.count_tokens(model=MODEL, messages=[{"role": "user", "content": "Hi"}]),
+        ChatCompletionTokenCountResponse,
+    )
+    assert_type(
+        client.chat.completions.with_response.count_tokens(model=MODEL, messages=[{"role": "user", "content": "Hi"}]),
+        APIResponse[ChatCompletionTokenCountResponse],
+    )
+    parsed = client.chat.completions.parse(
+        model=MODEL,
+        messages=[{"role": "user", "content": "Hi"}],
+        response_format=_StructuredAnswer,
+    )
+    assert_type(parsed, ParsedChatCompletion[_StructuredAnswer])
+    assert_type(
+        client.chat.completions.with_response.parse(
+            model=MODEL,
+            messages=[{"role": "user", "content": "Hi"}],
+            response_format=_StructuredAnswer,
+        ),
+        APIResponse[ParsedChatCompletion[_StructuredAnswer]],
+    )
+    with client.chat.completions.stream(model=MODEL, messages=[{"role": "user", "content": "Hi"}]) as s:
+        assert_type(s, ChatCompletionStream[Any])
+        assert_type(s.rate_limit, RateLimitInfo | None)
+        assert_type(s.get_final_completion(), ParsedChatCompletion[Any])
+    with client.chat.completions.stream(
+        model=MODEL,
+        messages=[{"role": "user", "content": "Hi"}],
+        response_format=_StructuredAnswer,
+    ) as ps:
+        assert_type(ps, ChatCompletionStream[_StructuredAnswer])
+        assert_type(ps.get_final_completion(), ParsedChatCompletion[_StructuredAnswer])
+    tool = pydantic_function_tool(_LookupArgs, name="lookup", function=lambda args: {"ok": args.query})
+    run = client.chat.completions.run_tools(
+        model=MODEL,
+        messages=[{"role": "user", "content": "Hi"}],
+        tools=[tool],
+    )
+    assert_type(run, ChatCompletionToolRunResult)
+    assert_type(client.audio.upload_reference(file=AUDIO), ReferenceAudioUploadResponse)
+    assert_type(client.audio.with_response.upload_reference(file=AUDIO), APIResponse[ReferenceAudioUploadResponse])
+    assert_type(parse_rate_limit({}), RateLimitInfo | None)
+
+
+async def _check_async_v11(client: AsyncDevupAI) -> None:
+    """v1.1.0 async twins."""
+    assert_type(
+        await client.chat.completions.count_tokens(model=MODEL, messages=[{"role": "user", "content": "Hi"}]),
+        ChatCompletionTokenCountResponse,
+    )
+    assert_type(
+        await client.chat.completions.with_response.count_tokens(
+            model=MODEL, messages=[{"role": "user", "content": "Hi"}]
+        ),
+        APIResponse[ChatCompletionTokenCountResponse],
+    )
+    parsed = await client.chat.completions.parse(
+        model=MODEL,
+        messages=[{"role": "user", "content": "Hi"}],
+        response_format=_StructuredAnswer,
+    )
+    assert_type(parsed, ParsedChatCompletion[_StructuredAnswer])
+    async with client.chat.completions.stream(model=MODEL, messages=[{"role": "user", "content": "Hi"}]) as s:
+        assert_type(s, AsyncChatCompletionStream[Any])
+        assert_type(s.rate_limit, RateLimitInfo | None)
+        assert_type(await s.get_final_completion(), ParsedChatCompletion[Any])
+    async with client.chat.completions.stream(
+        model=MODEL,
+        messages=[{"role": "user", "content": "Hi"}],
+        response_format=_StructuredAnswer,
+    ) as ps:
+        assert_type(ps, AsyncChatCompletionStream[_StructuredAnswer])
+        assert_type(await ps.get_final_completion(), ParsedChatCompletion[_StructuredAnswer])
+    tool = pydantic_function_tool(_LookupArgs, name="lookup", function=lambda args: {"ok": args.query})
+    run = await client.chat.completions.run_tools(
+        model=MODEL,
+        messages=[{"role": "user", "content": "Hi"}],
+        tools=[tool],
+    )
+    assert_type(run, ChatCompletionToolRunResult)
+    assert_type(await client.audio.upload_reference(file=AUDIO), ReferenceAudioUploadResponse)
+    assert_type(
+        await client.audio.with_response.upload_reference(file=AUDIO),
+        APIResponse[ReferenceAudioUploadResponse],
+    )
+
+
 def test_typing_module_imports() -> None:
     assert callable(_check_sync)
     assert inspect.iscoroutinefunction(_check_async)
     assert callable(_check_sync_p3)
     assert inspect.iscoroutinefunction(_check_async_p3)
+    assert callable(_check_sync_v11)
+    assert inspect.iscoroutinefunction(_check_async_v11)
     assert _etag_or_none() is None
     assert _flag() is False
     assert _any_format() == "json"

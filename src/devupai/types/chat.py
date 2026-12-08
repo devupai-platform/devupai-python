@@ -1,12 +1,12 @@
 """Types of ``POST /v1/chat/completions``: the request body, the response, and the stream chunks."""
 
 from collections.abc import Mapping, Sequence
-from typing import Literal, NotRequired, Required, TypeAlias, TypedDict
+from typing import Generic, Literal, NotRequired, Required, TypeAlias, TypedDict, TypeVar
 
 from pydantic import Field
 
 from ._base import DevupModel
-from .shared import DevUpBilling, ErrorResponseError, TokenUsage
+from .shared import DevUpBilling, DevUpStreamBilling, ErrorResponseError, TokenUsage
 
 __all__ = [
     "ChatCompletion",
@@ -16,6 +16,7 @@ __all__ = [
     "ChatCompletionChunkDelta",
     "ChatCompletionChunkDeltaToolCall",
     "ChatCompletionChunkDeltaToolCallFunction",
+    "ChatCompletionCostEstimate",
     "ChatCompletionCreateParams",
     "ChatCompletionCreateParamsBase",
     "ChatCompletionCreateParamsNonStreaming",
@@ -24,7 +25,11 @@ __all__ = [
     "ChatCompletionCreateParamsStreaming",
     "ChatCompletionMessage",
     "ChatCompletionMessageParam",
+    "ChatCompletionNotice",
+    "ChatCompletionPromptRetentionExplicit",
+    "ChatCompletionPromptRetentionImplicit",
     "ChatCompletionStreamError",
+    "ChatCompletionTokenCountResponse",
     "ChatContentPart",
     "ChatContentPartFile",
     "ChatContentPartFileFile",
@@ -37,7 +42,12 @@ __all__ = [
     "ChatContentPartParam",
     "ChatContentPartText",
     "ChatContentPartTextParam",
+    "ParsedChatCompletion",
+    "ParsedChatCompletionChoice",
+    "ParsedChatCompletionMessage",
 ]
+
+ParsedT = TypeVar("ParsedT")
 
 
 # --------------------------------------------------------------------------------------------------- request side
@@ -88,12 +98,27 @@ ChatContentPartParam: TypeAlias = (
 class ChatCompletionMessageParam(TypedDict, total=False):
     """A message of the conversation."""
 
-    role: Required[Literal["system", "user", "assistant", "tool"]]
+    role: Required[Literal["developer", "system", "user", "assistant", "tool"]]
     content: Required[str | Sequence[ChatContentPartParam] | None]
     reasoning_content: str | None
+    refusal: str | None
     name: str
     tool_calls: Sequence[Mapping[str, object]]
     tool_call_id: str
+
+
+class ChatCompletionPromptRetentionImplicit(TypedDict, total=False):
+    """Implicit prefix reuse option."""
+
+    mode: Required[Literal["implicit"]]
+    ttl: str
+
+
+class ChatCompletionPromptRetentionExplicit(TypedDict, total=False):
+    """Explicit prefix retention option with a 5-minute or 1-hour lifetime."""
+
+    mode: Required[Literal["explicit"]]
+    ttl: Required[Literal["5m", "1h"]]
 
 
 class ChatCompletionCreateParamsReasoning(TypedDict, total=False):
@@ -108,8 +133,8 @@ class ChatCompletionCreateParamsStreamOptions(TypedDict, total=False):
     include_usage: bool
 
 
-class ChatCompletionCreateParamsBase(TypedDict, total=False):
-    """The request body of ``POST /v1/chat/completions`` without ``stream``: the fields every form shares."""
+class _ChatCompletionCommonParams(TypedDict, total=False):
+    """Shared chat completion request fields excluding ``response_format`` and ``tools``."""
 
     model: Required[str]
     messages: Required[Sequence[ChatCompletionMessageParam]]
@@ -119,19 +144,50 @@ class ChatCompletionCreateParamsBase(TypedDict, total=False):
     stop: str | Sequence[str]
     frequency_penalty: float
     presence_penalty: float
-    tools: Sequence[Mapping[str, object]]
     tool_choice: str | Mapping[str, object]
     reasoning_effort: str
     reasoning: ChatCompletionCreateParamsReasoning
-    response_format: Mapping[str, object]
     service_tier: Literal["priority", "flex"]
+    prompt_cache_key: str
+    prompt_cache_options: ChatCompletionPromptRetentionImplicit | ChatCompletionPromptRetentionExplicit
     max_completion_tokens: int
     n: int | None
     stream_options: ChatCompletionCreateParamsStreamOptions
     parallel_tool_calls: bool
     seed: int
     user: str
+    safety_identifier: str
     logprobs: bool
+    top_logprobs: int
+    logit_bias: Mapping[str, float]
+    metadata: Mapping[str, str]
+    verbosity: Literal["low", "medium", "high"]
+
+
+class _ChatCompletionParseParams(_ChatCompletionCommonParams, total=False):
+    """Parameters accepted by ``chat.completions.parse()`` alongside its explicit ``response_format`` parameter."""
+
+    tools: Sequence[Mapping[str, object]]
+    stream: NotRequired[Literal[False]]
+
+
+class _ChatCompletionStreamParams(_ChatCompletionCommonParams, total=False):
+    """Parameters accepted by ``chat.completions.stream()`` alongside its explicit ``response_format`` parameter."""
+
+    tools: Sequence[Mapping[str, object]]
+
+
+class _ChatCompletionToolRunParams(_ChatCompletionCommonParams, total=False):
+    """Parameters accepted by ``chat.completions.run_tools()`` alongside its explicit ``tools`` parameter."""
+
+    response_format: Mapping[str, object]
+
+
+class ChatCompletionCreateParamsBase(_ChatCompletionCommonParams, total=False):
+    """The request body of ``POST /v1/chat/completions`` without ``stream``: the fields every form shares."""
+
+    tools: Sequence[Mapping[str, object]]
+    response_format: Mapping[str, object]
 
 
 class ChatCompletionCreateParams(ChatCompletionCreateParamsBase, total=False):
@@ -197,9 +253,10 @@ ChatContentPart: TypeAlias = ChatContentPartText | ChatContentPartImageUrl | Cha
 class ChatCompletionMessage(DevupModel):
     """A message returned by the model."""
 
-    role: Literal["system", "user", "assistant", "tool"] | str
+    role: Literal["developer", "system", "user", "assistant", "tool"] | str
     content: str | list[ChatContentPart] | None
     reasoning_content: str | None = None
+    refusal: str | None = None
     name: str | None = None
     tool_calls: list[dict[str, object]] | None = None
     tool_call_id: str | None = None
@@ -251,6 +308,7 @@ class ChatCompletionChunkDelta(DevupModel):
     role: str | None = None
     content: str | None = None
     reasoning_content: str | None = None
+    refusal: str | None = None
     tool_calls: list[ChatCompletionChunkDeltaToolCall] | None = None
 
 
@@ -274,11 +332,57 @@ class ChatCompletionChunk(DevupModel):
     usage: TokenUsage | None = None
     service_tier: str | None = None
     system_fingerprint: str | None = None
-    devup: DevUpBilling | None = Field(default=None, alias="_devup")
-    """Billing details of the request (``_devup`` on the wire)."""
+    devup: DevUpStreamBilling | None = Field(default=None, alias="_devup")
+    """Billing and timing metadata of the stream (``_devup`` on the wire)."""
 
 
 class ChatCompletionStreamError(DevupModel):
     """The last event of a chat stream that could not be completed."""
 
     error: ErrorResponseError
+
+
+class ChatCompletionNotice(DevupModel):
+    """An informational notice returned by ``POST /v1/chat/completions/count_tokens``."""
+
+    code: str
+    message: str
+
+
+class ChatCompletionCostEstimate(DevupModel):
+    """Cost and output-token estimate returned by ``POST /v1/chat/completions/count_tokens``."""
+
+    input_cost_dzd: float
+    max_cost_dzd: float
+    max_output_tokens: int
+
+
+class ChatCompletionTokenCountResponse(DevupModel):
+    """The response of ``POST /v1/chat/completions/count_tokens``."""
+
+    object: Literal["chat.completion.token_count"] | str
+    model: str
+    input_tokens: int
+    input_tokens_estimated: Literal[True] | bool
+    media_not_tokenized: list[Literal["image", "file", "audio", "video"] | str] | None = None
+    estimate: ChatCompletionCostEstimate
+    notices: list[ChatCompletionNotice] | None = None
+
+
+class ParsedChatCompletionMessage(ChatCompletionMessage, Generic[ParsedT]):
+    """A chat completion message carrying the locally parsed structured output in ``parsed``."""
+
+    parsed: ParsedT | None = None
+
+
+class ParsedChatCompletionChoice(ChatCompletionChoice, Generic[ParsedT]):
+    """One choice of a parsed chat completion."""
+
+    message: ParsedChatCompletionMessage[ParsedT] | None = None
+
+
+class ParsedChatCompletion(ChatCompletion, Generic[ParsedT]):
+    """The response of ``chat.completions.parse()`` and schema-backed ``chat.completions.stream()``."""
+
+    choices: list[ParsedChatCompletionChoice[ParsedT]]  # type: ignore[assignment]
+    devup: DevUpBilling | DevUpStreamBilling | None = Field(default=None, alias="_devup")  # type: ignore[assignment]

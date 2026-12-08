@@ -29,6 +29,7 @@ __all__ = [
     "encode_model_path",
     "with_data",
     "billed_post_retry",
+    "non_idempotent_post_retry",
 ]
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -73,6 +74,13 @@ def billed_post_retry() -> RetryPolicy:
     from devupai import _client
 
     return _client.BILLED_POST_RETRY
+
+
+def non_idempotent_post_retry() -> RetryPolicy:
+    """The retry policy of non-billed POST methods with server-side side effects."""
+    from devupai import _client
+
+    return _client.NON_IDEMPOTENT_POST_RETRY
 
 
 class SyncAPIResource:

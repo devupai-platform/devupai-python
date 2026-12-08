@@ -25,14 +25,18 @@ PYPROJECT = ROOT / "pyproject.toml"
 #: The GitHub release body of each version, kept with the release reports next to this repository. A standalone
 #: checkout of the SDK does not have them.
 _REPORTS = ROOT.parent / ".agent-prompts" / "reports"
-RELEASE_NOTES = _REPORTS / "SDK-RETRY-HINT-1" / "release-notes-1.0.1.md"
-PUBLISHED_NOTES = {"1.0.0": _REPORTS / "PYSDK-1" / "p4" / "release-notes-1.0.0.md"}
+RELEASE_NOTES = _REPORTS / "CHAT-ATOMIC-1" / "release-notes-1.1.0.md"
+PUBLISHED_NOTES = {
+    "1.0.1": _REPORTS / "SDK-RETRY-HINT-1" / "release-notes-1.0.1.md",
+    "1.0.0": _REPORTS / "PYSDK-1" / "p4" / "release-notes-1.0.0.md",
+}
 
-RELEASE = "1.0.1"
-PREVIOUS = "1.0.0"
+RELEASE = "1.1.0"
+PREVIOUS = "1.0.1"
 
 #: sha256 of each published entry body. A released entry never changes.
 PUBLISHED_BODY_SHA256 = {
+    "1.0.1": "6feb7fe53febbb498612305cd639277336866356c789d4821c5e7a84db2021b0",
     "1.0.0": "aef59d26ac3f7f95854e4d991df89c960e219df3a7fd67a3db8ebb624e13a439",
     "1.0.0a1": "4333eaa4588e6cc2694e58976e9bdf815bc858f0a6ea1837aac75cd36a0bfe87",
 }
@@ -148,9 +152,8 @@ def test_the_release_entry_has_a_lead_paragraph_then_node_sections() -> None:
         assert re.search(r"^- \S", content, re.MULTILINE), f"### {title} has no list item"
 
 
-def test_the_release_entry_names_the_one_behaviour_change_in_its_lead() -> None:
+def test_the_release_entry_states_no_breaking_changes_in_its_lead() -> None:
     lead = _entry(RELEASE).partition("\n### ")[0]
-    assert "`x-should-retry: false`" in lead
     assert "No breaking changes" in lead
 
 

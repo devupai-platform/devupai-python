@@ -155,27 +155,42 @@ ALLOWED_TEXT: list[tuple[str, tuple[str, ...] | None, str]] = [
     (
         "cached:",
         ("src/devupai/types/models.py",),
-        "ModelPricing field name, spec openapi/devupai-v1.yaml:6557",
+        "ModelPricing field name, spec openapi/devupai-v1.yaml:7443",
     ),
     (
         "cached_tokens:",
         ("src/devupai/types/shared.py",),
-        "TokenUsage.prompt_tokens_details field name, spec openapi/devupai-v1.yaml:4177",
+        "TokenUsage.prompt_tokens_details field name, spec openapi/devupai-v1.yaml:4772",
     ),
     (
         "cached_tokens:",
         ("src/devupai/types/responses.py",),
-        "ResponsesResponse usage input_tokens_details field name, spec openapi/devupai-v1.yaml:4646",
+        "ResponsesResponse usage input_tokens_details field name, spec openapi/devupai-v1.yaml:5259",
     ),
     (
         "settlement:",
         ("src/devupai/types/webhooks.py",),
-        "webhook payload field name, spec openapi/devupai-v1.yaml:3293 (also :3336)",
+        "webhook payload field name, spec openapi/devupai-v1.yaml:3638 (also :3681)",
     ),
     (
         '"settled"',
         ("src/devupai/types/webhooks.py",),
-        "enum value of that webhook field, spec openapi/devupai-v1.yaml:3295",
+        "enum value of that webhook field, spec openapi/devupai-v1.yaml:3640",
+    ),
+    (
+        "prompt_cache_key:",
+        ("src/devupai/types/chat.py", "src/devupai/types/responses.py"),
+        "ChatCompletionRequest and ResponsesRequest field name, spec openapi/devupai-v1.yaml:4467 (also :5144)",
+    ),
+    (
+        "prompt_cache_options:",
+        ("src/devupai/types/chat.py",),
+        "ChatCompletionRequest field name, spec openapi/devupai-v1.yaml:4475",
+    ),
+    (
+        '"cache_retention_unsupported"',
+        ("src/devupai/_codes.py",),
+        "public API error code, spec openapi/devupai-v1.yaml:187",
     ),
 ]
 

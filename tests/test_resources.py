@@ -183,8 +183,24 @@ def _check_health(result: Any, t: Any) -> None:
     assert result.status == "ok"
 
 
+def _check_count_tokens(result: Any, t: Any) -> None:
+    assert result.object == "chat.completion.token_count"
+    assert result.model == MODEL_A
+    assert result.input_tokens == 5
+    assert result.input_tokens_estimated is True
+    assert isinstance(result.estimate, t.ChatCompletionCostEstimate)
+    assert result.estimate.input_cost_dzd == 0.01
+
+
+def _check_upload_reference(result: Any, t: Any) -> None:
+    assert result.url == "https://cdn.example.test/ref.wav"
+    assert result.size_bytes == 2
+    assert result.content_type == "audio/wav"
+
+
 CHECKS: dict[str, Callable[[Any, Any], None]] = {
     "chat.completions.create": _check_chat,
+    "chat.completions.count_tokens": _check_count_tokens,
     "responses.create": _check_responses,
     "models.list": _check_model_list,
     "models.retrieve": _check_model,
@@ -195,6 +211,7 @@ CHECKS: dict[str, Callable[[Any, Any], None]] = {
     "rerank.create": _check_rerank,
     "audio.speech.create": _check_speech,
     "audio.transcriptions.create": _check_transcription,
+    "audio.upload_reference": _check_upload_reference,
     "video.generations.create": _check_video,
     "video.edits.create": _check_video,
     "inference.run": _check_inference,
@@ -207,7 +224,7 @@ CHECKS: dict[str, Callable[[Any, Any], None]] = {
 
 def test_the_tables_cover_every_implemented_method() -> None:
     assert set(CHECKS) == set(RETURNS) == set(IMPLEMENTED) == set(SAMPLES)
-    assert set(FORM_POST_METHODS) == {"audio.transcriptions.create", "video.edits.create"}
+    assert set(FORM_POST_METHODS) == {"audio.transcriptions.create", "audio.upload_reference", "video.edits.create"}
     assert {name for name, sample in SAMPLES.items() if sample.binary} == {"images.download", "me.avatar"}
 
 

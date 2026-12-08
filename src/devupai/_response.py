@@ -12,7 +12,7 @@ from typing import Generic, Self, TypeVar
 import anyio
 import httpx
 
-from devupai._errors import APIConnectionError, APITimeoutError, parse_warnings
+from devupai._errors import APIConnectionError, APITimeoutError, RateLimitInfo, parse_rate_limit, parse_warnings
 
 T = TypeVar("T")
 
@@ -66,6 +66,8 @@ class APIResponse(Generic[T]):
     """Value of the ``x-client-request-id`` response header, or ``None`` when it is absent."""
     warnings: list[str]
     """Informational notices from the ``X-DEVUP-Warnings`` response header."""
+    rate_limit: RateLimitInfo | None = None
+    """Parsed ``X-RateLimit-*`` response headers, or ``None`` when absent."""
 
 
 def make_api_response(data: T, response: httpx.Response) -> APIResponse[T]:
@@ -76,6 +78,7 @@ def make_api_response(data: T, response: httpx.Response) -> APIResponse[T]:
         request_id=response.headers.get("x-request-id"),
         client_request_id=response.headers.get("x-client-request-id"),
         warnings=parse_warnings(response.headers),
+        rate_limit=parse_rate_limit(response.headers),
     )
 
 

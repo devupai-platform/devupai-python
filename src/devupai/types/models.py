@@ -4,6 +4,7 @@ from typing import Literal
 
 from devupai.types._base import DevupModel
 from devupai.types.images import ImageParams
+from devupai.types.video import VideoParams
 
 __all__ = [
     "ModelListResponse",
@@ -98,6 +99,7 @@ class ModelObject(DevupModel):
     tool_choice: ModelObjectToolChoice | None = None
     reasoning: ModelObjectReasoning | None = None
     image_params: ImageParams | None = None
+    video_params: VideoParams | None = None
 
 
 class ModelListResponse(DevupModel):

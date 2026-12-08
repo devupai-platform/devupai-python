@@ -11,6 +11,8 @@ from devupai.types._base import DevupModel
 from devupai.types.shared import DevUpBilling, FileInput
 
 __all__ = [
+    "ReferenceAudioUploadParams",
+    "ReferenceAudioUploadResponse",
     "SpeechCreateParams",
     "SpeechResponse",
     "TranscriptionCreateParams",
@@ -43,6 +45,12 @@ class TranscriptionCreateParams(TypedDict, total=False):
     temperature: float
     timestamp_granularities: Sequence[Literal["word", "segment"]]
     response_format: Literal["json", "verbose_json", "text", "srt", "vtt"]
+
+
+class ReferenceAudioUploadParams(TypedDict, total=False):
+    """The fields of a reference audio upload, sent as ``multipart/form-data``."""
+
+    file: Required[FileInput]
 
 
 # --- responses --------------------------------------------------------------------------------------------------
@@ -87,3 +95,14 @@ class TranscriptionVerboseResponse(DevupModel):
     words: list[TranscriptionVerboseResponseWord] | None = None
     devup: DevUpBilling = Field(alias="_devup")
     """The cost of the request and the balance after it (``_devup`` on the wire)."""
+
+
+class ReferenceAudioUploadResponse(DevupModel):
+    """The response of ``POST /v1/audio/upload-reference``."""
+
+    url: str
+    """Stable HTTPS URL for use in ``referenceAudioUrl`` on ``POST /v1/audio/speech``."""
+    filename: str
+    """Stored reference audio filename."""
+    size: int
+    """Uploaded audio file size in bytes."""

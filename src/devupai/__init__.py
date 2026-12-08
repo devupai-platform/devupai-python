@@ -19,7 +19,18 @@ Request parameter and response types live in ``devupai.types``. Webhook signatur
 """
 
 from devupai import types
+from devupai._chat_stream import (
+    AccumulatedToolCall,
+    AsyncChatCompletionStream,
+    ChatCompletionStream,
+    ChatStreamEvent,
+    ChunkEvent,
+    ContentDeltaEvent,
+    ReasoningDeltaEvent,
+    ToolCallEvent,
+)
 from devupai._client import AsyncDevupAI, DebugEvent, DevupAI, RequestOptions
+from devupai._codes import ERROR_CODES, NOTICE_CODES, ErrorCode, KnownErrorCode, KnownNoticeCode, NoticeCode
 from devupai._errors import (
     APIConnectionError,
     APITimeoutError,
@@ -29,16 +40,27 @@ from devupai._errors import (
     DevupAPIError,
     DevupWebhookVerificationError,
     InternalServerError,
+    LengthFinishReasonError,
+    MaxToolIterationsError,
     NotFoundError,
     PayloadTooLargeError,
     PaymentRequiredError,
     PermissionDeniedError,
     RateLimitError,
+    RateLimitInfo,
+    StructuredOutputParseError,
     UnprocessableEntityError,
     UnsupportedMediaTypeError,
+    parse_rate_limit,
 )
 from devupai._response import APIResponse, AsyncBinaryResponse, BinaryResponse
 from devupai._streaming import AsyncStream, Stream
+from devupai._tool_runner import (
+    DEFAULT_MAX_TOOL_ITERATIONS,
+    ChatCompletionToolRunResult,
+    RunnableTool,
+    pydantic_function_tool,
+)
 from devupai._version import __version__
 from devupai.webhooks import Webhooks, construct_webhook_event, verify_webhook_signature
 
@@ -52,11 +74,33 @@ __all__ = [
     "APIResponse",
     "DebugEvent",
     "RequestOptions",
+    "RateLimitInfo",
+    "parse_rate_limit",
     # Streams and binary results.
     "Stream",
     "AsyncStream",
     "BinaryResponse",
     "AsyncBinaryResponse",
+    "ChatCompletionStream",
+    "AsyncChatCompletionStream",
+    "AccumulatedToolCall",
+    "ChatStreamEvent",
+    "ContentDeltaEvent",
+    "ReasoningDeltaEvent",
+    "ToolCallEvent",
+    "ChunkEvent",
+    # Tool runner.
+    "DEFAULT_MAX_TOOL_ITERATIONS",
+    "RunnableTool",
+    "ChatCompletionToolRunResult",
+    "pydantic_function_tool",
+    # Code constants.
+    "NOTICE_CODES",
+    "ERROR_CODES",
+    "KnownNoticeCode",
+    "NoticeCode",
+    "KnownErrorCode",
+    "ErrorCode",
     # Version.
     "VERSION",
     "__version__",
@@ -76,6 +120,9 @@ __all__ = [
     "APIConnectionError",
     "APITimeoutError",
     "DevupWebhookVerificationError",
+    "LengthFinishReasonError",
+    "StructuredOutputParseError",
+    "MaxToolIterationsError",
     # Webhooks.
     "Webhooks",
     "verify_webhook_signature",

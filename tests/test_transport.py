@@ -127,6 +127,7 @@ def test_api_response_is_a_frozen_dataclass_with_the_contract_fields(client_kind
         "request_id",
         "client_request_id",
         "warnings",
+        "rate_limit",
     ]
     with pytest.raises(dataclasses.FrozenInstanceError):
         result.data = None  # type: ignore[misc]

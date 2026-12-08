@@ -12,11 +12,17 @@ from devupai.resources._base import (
     billed_post_retry,
     endpoint,
     json_body,
+    non_idempotent_post_retry,
     options,
     with_data,
 )
 from devupai.resources.shared import MultipartPart, fixed_form
-from devupai.types import SpeechResponse, TranscriptionResponse, TranscriptionVerboseResponse
+from devupai.types import (
+    ReferenceAudioUploadResponse,
+    SpeechResponse,
+    TranscriptionResponse,
+    TranscriptionVerboseResponse,
+)
 from devupai.types._base import parse_model
 
 if TYPE_CHECKING:
@@ -25,7 +31,9 @@ if TYPE_CHECKING:
 
 __all__ = [
     "Audio",
+    "AudioWithResponse",
     "AsyncAudio",
+    "AsyncAudioWithResponse",
     "Speech",
     "AsyncSpeech",
     "SpeechWithResponse",
@@ -38,6 +46,7 @@ __all__ = [
 
 _SPEECH_PATH = "/audio/speech"
 _TRANSCRIPTIONS_PATH = "/audio/transcriptions"
+_UPLOAD_REFERENCE_PATH = "/audio/upload-reference"
 
 TextTranscriptionFormat = Literal["text", "srt", "vtt"]
 """The transcription formats returned as plain text (a ``str``)."""
@@ -361,6 +370,30 @@ class Transcriptions(SyncAPIResource):
         ).data
 
 
+class AudioWithResponse(SyncAPIResource):
+    """The methods of :class:`Audio`, returning the whole :class:`~devupai.APIResponse`."""
+
+    @endpoint("POST", _UPLOAD_REFERENCE_PATH, billed=False)
+    def upload_reference(
+        self,
+        *,
+        file: FileInput,
+        extra_headers: Mapping[str, str] | None = None,
+        timeout: float | None = None,
+        max_retries: int | None = None,
+    ) -> APIResponse[ReferenceAudioUploadResponse]:
+        """Uploads a reference audio clip; see :meth:`Audio.upload_reference`."""
+        parts = fixed_form((("file", file),), file_fields=("file",))
+        response = self._send(
+            "POST",
+            _UPLOAD_REFERENCE_PATH,
+            multipart=parts,
+            retry=non_idempotent_post_retry(),
+            options=options(timeout=timeout, max_retries=max_retries, extra_headers=extra_headers),
+        )
+        return with_data(response, parse_model(ReferenceAudioUploadResponse, response.data))
+
+
 class Audio(SyncAPIResource):
     """Audio resources."""
 
@@ -373,6 +406,32 @@ class Audio(SyncAPIResource):
         super().__init__(client)
         self.speech = Speech(client)
         self.transcriptions = Transcriptions(client)
+
+    @property
+    def with_response(self) -> AudioWithResponse:
+        """The same methods, returning the whole :class:`~devupai.APIResponse` (headers, request id, warnings)."""
+        return AudioWithResponse(self._client)
+
+    @endpoint("POST", _UPLOAD_REFERENCE_PATH, billed=False)
+    def upload_reference(
+        self,
+        *,
+        file: FileInput,
+        extra_headers: Mapping[str, str] | None = None,
+        timeout: float | None = None,
+        max_retries: int | None = None,
+    ) -> ReferenceAudioUploadResponse:
+        """Uploads a reference audio clip (MP3, WAV, or M4A) for voice-cloning speech requests
+        (``POST /audio/upload-reference``).
+
+        Not billed; uses ``NON_IDEMPOTENT_POST_RETRY`` (429, 503, and unopened connections only).
+        """
+        return self.with_response.upload_reference(
+            file=file,
+            extra_headers=extra_headers,
+            timeout=timeout,
+            max_retries=max_retries,
+        ).data
 
 
 class AsyncSpeechWithResponse(AsyncAPIResource):
@@ -649,6 +708,30 @@ class AsyncTranscriptions(AsyncAPIResource):
         return response.data
 
 
+class AsyncAudioWithResponse(AsyncAPIResource):
+    """The methods of :class:`AsyncAudio`, returning the whole :class:`~devupai.APIResponse`."""
+
+    @endpoint("POST", _UPLOAD_REFERENCE_PATH, billed=False)
+    async def upload_reference(
+        self,
+        *,
+        file: FileInput,
+        extra_headers: Mapping[str, str] | None = None,
+        timeout: float | None = None,
+        max_retries: int | None = None,
+    ) -> APIResponse[ReferenceAudioUploadResponse]:
+        """Uploads a reference audio clip; see :meth:`AsyncAudio.upload_reference`."""
+        parts = fixed_form((("file", file),), file_fields=("file",))
+        response = await self._send(
+            "POST",
+            _UPLOAD_REFERENCE_PATH,
+            multipart=parts,
+            retry=non_idempotent_post_retry(),
+            options=options(timeout=timeout, max_retries=max_retries, extra_headers=extra_headers),
+        )
+        return with_data(response, parse_model(ReferenceAudioUploadResponse, response.data))
+
+
 class AsyncAudio(AsyncAPIResource):
     """Audio resources."""
 
@@ -661,3 +744,30 @@ class AsyncAudio(AsyncAPIResource):
         super().__init__(client)
         self.speech = AsyncSpeech(client)
         self.transcriptions = AsyncTranscriptions(client)
+
+    @property
+    def with_response(self) -> AsyncAudioWithResponse:
+        """The same methods, returning the whole :class:`~devupai.APIResponse` (headers, request id, warnings)."""
+        return AsyncAudioWithResponse(self._client)
+
+    @endpoint("POST", _UPLOAD_REFERENCE_PATH, billed=False)
+    async def upload_reference(
+        self,
+        *,
+        file: FileInput,
+        extra_headers: Mapping[str, str] | None = None,
+        timeout: float | None = None,
+        max_retries: int | None = None,
+    ) -> ReferenceAudioUploadResponse:
+        """Uploads a reference audio clip (MP3, WAV, or M4A) for voice-cloning speech requests
+        (``POST /audio/upload-reference``).
+
+        Not billed; uses ``NON_IDEMPOTENT_POST_RETRY`` (429, 503, and unopened connections only).
+        """
+        response = await self.with_response.upload_reference(
+            file=file,
+            extra_headers=extra_headers,
+            timeout=timeout,
+            max_retries=max_retries,
+        )
+        return response.data
