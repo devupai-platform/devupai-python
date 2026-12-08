@@ -109,6 +109,20 @@ SAMPLES: dict[str, Sample] = {
             "_devup": _BILLING,
         },
     ),
+    "chat.completions.count_tokens": Sample(
+        args=(),
+        kwargs={"model": MODEL_A, "messages": [{"role": "user", "content": "Hello"}]},
+        http_method="POST",
+        path="/v1/chat/completions/count_tokens",
+        response={
+            "object": "chat.completion.token_count",
+            "model": MODEL_A,
+            "input_tokens": 5,
+            "input_tokens_estimated": True,
+            "estimate": {"input_cost_dzd": 0.01, "max_cost_dzd": 0.25, "max_output_tokens": 4096},
+            "notices": [],
+        },
+    ),
     "responses.create": Sample(
         args=(),
         kwargs={"model": MODEL_A, "input": "Hello"},
@@ -201,6 +215,19 @@ SAMPLES: dict[str, Sample] = {
         response={"text": "Hello", "_devup": _BILLING},
         form=(file_part("file", b"\x00\x01"), text_part("model", MODEL_A)),
     ),
+    "audio.upload_reference": Sample(
+        args=(),
+        kwargs={"file": b"\x00\x01"},
+        http_method="POST",
+        path="/v1/audio/upload-reference",
+        response={
+            "url": "https://cdn.example.test/ref.wav",
+            "expires_at": "2026-12-08T18:00:00Z",
+            "size_bytes": 2,
+            "content_type": "audio/wav",
+        },
+        form=(file_part("file", b"\x00\x01"),),
+    ),
     "video.generations.create": Sample(
         args=(),
         kwargs={"model": MODEL_A, "prompt": "A slow pan"},
@@ -279,6 +306,14 @@ BILLED_POST_METHODS: frozenset[str] = frozenset(
     }
 )
 
+#: The 2 non-billed POST methods added in v1.1.0 (spec 1.7.0).
+NON_BILLED_POST_METHODS: frozenset[str] = frozenset(
+    {
+        "chat.completions.count_tokens",
+        "audio.upload_reference",
+    }
+)
+
 #: The 7 GET methods of contract §3.3.
 GET_METHODS: frozenset[str] = frozenset(
     {
@@ -299,6 +334,7 @@ IMPLEMENTED: tuple[str, ...] = tuple(SAMPLES)
 #: ``BinaryResponse`` is ``AsyncBinaryResponse`` on the async client (see :func:`return_type`).
 RETURNS: dict[str, str | None] = {
     "chat.completions.create": "ChatCompletion",
+    "chat.completions.count_tokens": "ChatCompletionTokenCountResponse",
     "responses.create": "ResponseObject",
     "models.list": "ModelListResponse",
     "models.retrieve": "ModelObject",
@@ -309,6 +345,7 @@ RETURNS: dict[str, str | None] = {
     "rerank.create": "RerankCreateResponse",
     "audio.speech.create": "SpeechResponse",
     "audio.transcriptions.create": "TranscriptionResponse",
+    "audio.upload_reference": "ReferenceAudioUploadResponse",
     "video.generations.create": "VideoGenerationResponse",
     "video.edits.create": "VideoGenerationResponse",
     "inference.run": None,

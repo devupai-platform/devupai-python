@@ -447,7 +447,12 @@ def test_devup_round_trips(name: str, spec_id: str) -> None:
     body = {**build(spec_schema(spec_id)), "_devup": billing}
     result = parse(name, copy.deepcopy(body))
     devup = result.devup
-    assert isinstance(devup, model_class("DevUpBilling"))
+    expected_cls = (
+        model_class("DevUpStreamBilling")
+        if name in ("ChatCompletionChunk", "ResponseStreamEvent")
+        else model_class("DevUpBilling")
+    )
+    assert isinstance(devup, expected_cls)
     assert devup.cost_dzd == 1.5
     assert devup.balance_dzd == 10.25
     assert devup.request_id == REQ_ID

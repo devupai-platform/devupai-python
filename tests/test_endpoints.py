@@ -67,9 +67,9 @@ def make_client(kind: str, *entries: Any) -> tuple[MockAPI, Any]:
     return api, api.client(kind)
 
 
-def test_the_spec_has_17_in_scope_operations() -> None:
+def test_the_spec_has_19_in_scope_operations() -> None:
     operations = spec_operations()
-    assert len(operations) == 17
+    assert len(operations) == 19
     assert all(path.startswith(VERSION_PREFIX + "/") or path == "/health" for _, path in operations)
     assert set(ABSOLUTE_URL_METHODS.values()) <= set(operations.values())
 
@@ -120,7 +120,7 @@ def test_every_spec_operation_is_covered_by_an_sdk_method(client_kind: str) -> N
             covered.add(operations[key])
     missing = sorted(set(operations.values()) - covered)
     assert not missing, f"spec operations without an SDK method: {missing}"
-    assert len(covered) == 17
+    assert len(covered) == 19
 
 
 @pytest.mark.parametrize("name", sorted(SAMPLES))

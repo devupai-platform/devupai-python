@@ -383,6 +383,7 @@ def test_the_extra_body_stream_rule_is_stated_as_the_code_applies_it() -> None:
 #: method in this SDK.
 _LIMITED_OPERATIONS = {
     "createChatCompletion": "chat completions",
+    "countChatCompletionTokens": "token counting",
     "createResponse": "Responses",
     "createEmbedding": "embeddings",
     "createReranking": "rerank",
@@ -390,6 +391,7 @@ _LIMITED_OPERATIONS = {
     "createImageEdit": "image generation and edits",
     "createSpeech": "speech",
     "createTranscription": "transcriptions",
+    "uploadReferenceAudio": "reference audio uploads",
     "createVideoGeneration": "video",
     "createNativeInference": "native inference",
 }

@@ -2,6 +2,49 @@
 
 All notable changes to the `devupai` Python package are documented in this file.
 
+## [1.1.0]
+
+No breaking changes. Adds chat preflight token counting, structured-output
+parsing, managed streaming, a bounded tool-calling runner, reference audio
+uploads, parsed rate-limit metadata, stable code tables, and the latest model
+and chat fields on both `DevupAI` and `AsyncDevupAI`. Upgrade with
+`pip install --upgrade devupai`.
+
+### Added
+
+- `client.chat.completions.count_tokens()` (and `with_response.count_tokens()`)
+  for `POST /v1/chat/completions/count_tokens`, returning
+  `ChatCompletionTokenCountResponse` with input token estimates, DZD cost
+  estimates, and notices. This endpoint is not billed and uses `DEFAULT_RETRY`.
+- `client.chat.completions.parse()` (and `with_response.parse()`) for
+  structured outputs with Pydantic v2 `BaseModel` subclasses or raw
+  `response_format` mappings, returning `ParsedChatCompletion` with
+  `choices[].message.parsed` and raising `LengthFinishReasonError` or
+  `StructuredOutputParseError` on truncation or validation failure.
+- `client.chat.completions.stream()` returning a managed `ChatCompletionStream`
+  / `AsyncChatCompletionStream` context manager with typed delta events,
+  `.text_stream`, `.until_done()`, `.get_final_completion()`,
+  `.get_final_message()`, `.get_final_content()`, `.get_final_usage()`, and
+  `.get_final_devup()`, preserving typed `DevupAPIError` exceptions for in-band
+  stream errors after HTTP 200.
+- `client.chat.completions.run_tools()` and `pydantic_function_tool()` for
+  bounded multi-turn tool execution (default `max_iterations=10`, raising
+  `MaxToolIterationsError` with partial results when the bound is reached).
+  Every iteration sends a separate billed `POST /v1/chat/completions` request.
+- `client.audio.upload_reference()` (and `with_response.upload_reference()`)
+  for `POST /v1/audio/upload-reference`, returning
+  `ReferenceAudioUploadResponse` under a non-idempotent POST retry policy
+  (429/503 and unopened connections only).
+- `RateLimitInfo` and `parse_rate_limit()` exposed on `APIResponse.rate_limit`,
+  `Stream.rate_limit`, `AsyncStream.rate_limit`, and `DevupAPIError.rate_limit`.
+- `NOTICE_CODES`, `ERROR_CODES`, `KnownNoticeCode`, `NoticeCode`,
+  `KnownErrorCode`, and `ErrorCode` exported from `devupai`.
+- Full type coverage for the `"developer"` chat role, `refusal` on messages and
+  stream deltas, `DevUpBilling.latency_ms`, `DevUpStreamBilling`, new chat
+  request fields (`top_logprobs`, `logit_bias`, `metadata`, `verbosity`,
+  `safety_identifier`, and prompt prefix reuse fields), and
+  `ModelObject.video_params` (`VideoParams`).
+
 ## [1.0.1]
 
 No breaking changes. A request whose answer carries `x-should-retry: false`

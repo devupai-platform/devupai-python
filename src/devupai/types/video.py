@@ -20,6 +20,17 @@ __all__ = [
     "VideoGenerationResponse",
     "VideoGenerationResponseData",
     "VideoKeyPoint",
+    "VideoParams",
+    "VideoParamsInputs",
+    "VideoParamsInputsImage",
+    "VideoParamsInputsReferences",
+    "VideoParamsInputsReferencesGroup",
+    "VideoParamsInputsReferencesKinds",
+    "VideoParamsOption",
+    "VideoParamsOptionRange",
+    "VideoParamsReferenceKind",
+    "VideoParamsResolution",
+    "VideoParamsUnavailableWith",
     "VideoReferenceAudioAudioUrlParam",
     "VideoReferenceAudioParam",
     "VideoReferenceAudioUrlParam",
@@ -216,3 +227,100 @@ class VideoGenerationResponse(DevupModel):
     data: list[VideoGenerationResponseData]
     devup: DevUpBilling = Field(alias="_devup")
     """The cost of the request and the balance after it (``_devup`` on the wire)."""
+
+
+# --- model video parameters -------------------------------------------------------------------------------------
+
+
+class VideoParamsResolution(DevupModel):
+    """One output resolution of a video model."""
+
+    key: str
+    default: bool
+    price: float | None = None
+    aspect_ratios: list[str] | None = None
+
+
+class VideoParamsOptionRange(DevupModel):
+    """Numeric range for a video option."""
+
+    min: float
+    max: float
+    step: float | None = None
+
+
+class VideoParamsOption(DevupModel):
+    """One request option listed in ``video_params.options``."""
+
+    field: str
+    values: list[str | float | bool] | None = None
+    range: VideoParamsOptionRange | None = None
+    default: str | float | bool | None = None
+    max_length: int | None = None
+    price_multiplier: dict[str, float] | None = None
+
+
+class VideoParamsReferenceKind(DevupModel):
+    """Limits of one reference media kind in ``video_params.inputs.references.kinds``."""
+
+    max: int
+    max_bytes: int
+    accepts: list[str]
+    min_seconds: float | None = None
+    max_seconds: float | None = None
+    voice: Literal[True] | bool | None = None
+
+
+class VideoParamsInputsImage(DevupModel):
+    """Frame image support in ``video_params.inputs``."""
+
+    required: Literal[True] | bool | None = None
+
+
+class VideoParamsInputsReferencesKinds(DevupModel):
+    """Reference kinds supported by a video model."""
+
+    image: VideoParamsReferenceKind | None = None
+    video: VideoParamsReferenceKind | None = None
+    audio: VideoParamsReferenceKind | None = None
+
+
+class VideoParamsInputsReferencesGroup(DevupModel):
+    """Combined limits over multiple reference kinds."""
+
+    kinds: list[Literal["image", "video", "audio"] | str]
+    min: int | None = None
+    max: int | None = None
+
+
+class VideoParamsInputsReferences(DevupModel):
+    """Reference media limits listed in ``video_params.inputs.references``."""
+
+    kinds: VideoParamsInputsReferencesKinds
+    groups: list[VideoParamsInputsReferencesGroup] | None = None
+    required: Literal[True] | bool | None = None
+
+
+class VideoParamsInputs(DevupModel):
+    """Frame image and reference media inputs accepted by a video model."""
+
+    image: VideoParamsInputsImage | None = None
+    last_frame_image: VideoParamsInputsImage | None = None
+    references: VideoParamsInputsReferences | None = None
+
+
+class VideoParamsUnavailableWith(DevupModel):
+    """Option incompatible with a set of inputs or options."""
+
+    field: str
+    with_: list[str] = Field(alias="with")
+
+
+class VideoParams(DevupModel):
+    """Video options of a model (``video_params`` on :class:`~devupai.types.ModelObject`)."""
+
+    resolutions: list[VideoParamsResolution] | None = None
+    options: list[VideoParamsOption] | None = None
+    inputs: VideoParamsInputs | None = None
+    unavailable_with: list[VideoParamsUnavailableWith] | None = None
+    prompt_max_length: int | None = None

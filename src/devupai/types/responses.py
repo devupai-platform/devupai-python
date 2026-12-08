@@ -6,7 +6,7 @@ from typing import Literal, NotRequired, Required, TypeAlias, TypedDict
 from pydantic import Field
 
 from ._base import DevupModel
-from .shared import DevUpBilling
+from .shared import DevUpBilling, DevUpStreamBilling
 
 __all__ = [
     "ResponseCreateParams",
@@ -74,6 +74,7 @@ class ResponseCreateParamsBase(TypedDict, total=False):
     store: bool
     include: Sequence[str]
     safety_identifier: str
+    prompt_cache_key: str
     top_logprobs: int
     max_tool_calls: int
     stream_options: Mapping[str, object]
@@ -198,6 +199,8 @@ class ResponseStreamEvent(DevupModel):
     delta: str | None = None
     text: str | None = None
     arguments: str | None = None
+    devup: DevUpStreamBilling | None = Field(default=None, alias="_devup")
+    """Billing metadata on ``response.completed`` and ``response.incomplete`` events (``_devup`` on the wire)."""
 
 
 class ResponseStreamErrorEventError(DevupModel):

@@ -21,7 +21,15 @@ from typing import TYPE_CHECKING, Generic, Self, TypeVar, cast
 import anyio
 import httpx
 
-from devupai._errors import APIConnectionError, APITimeoutError, DevupAPIError, make_api_error, parse_warnings
+from devupai._errors import (
+    APIConnectionError,
+    APITimeoutError,
+    DevupAPIError,
+    RateLimitInfo,
+    make_api_error,
+    parse_rate_limit,
+    parse_warnings,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Iterator
@@ -276,6 +284,8 @@ class Stream(Generic[T]):
     """Value of the ``x-client-request-id`` response header, or ``None`` when it is absent."""
     warnings: list[str]
     """Informational notices from the ``X-DEVUP-Warnings`` response header."""
+    rate_limit: RateLimitInfo | None
+    """Parsed ``X-RateLimit-*`` response headers, or ``None`` when absent."""
 
     def __init__(
         self,
@@ -291,6 +301,7 @@ class Stream(Generic[T]):
         self.request_id = response.headers.get("x-request-id")
         self.client_request_id = response.headers.get("x-client-request-id")
         self.warnings = parse_warnings(response.headers)
+        self.rate_limit = parse_rate_limit(response.headers)
         self._frames = _Frames(response, parse, error_frame, on_debug, idle_timeout)
         self._chunks: Iterator[bytes] | None = None
         self._iterated = False
@@ -405,6 +416,8 @@ class AsyncStream(Generic[T]):
     """Value of the ``x-client-request-id`` response header, or ``None`` when it is absent."""
     warnings: list[str]
     """Informational notices from the ``X-DEVUP-Warnings`` response header."""
+    rate_limit: RateLimitInfo | None
+    """Parsed ``X-RateLimit-*`` response headers, or ``None`` when absent."""
 
     def __init__(
         self,
@@ -420,6 +433,7 @@ class AsyncStream(Generic[T]):
         self.request_id = response.headers.get("x-request-id")
         self.client_request_id = response.headers.get("x-client-request-id")
         self.warnings = parse_warnings(response.headers)
+        self.rate_limit = parse_rate_limit(response.headers)
         self._frames = _Frames(response, parse, error_frame, on_debug, idle_timeout)
         self._chunks: AsyncIterator[bytes] | None = None
         self._iterated = False

@@ -18,6 +18,7 @@ from helpers.samples import (
     BILLED_POST_METHODS,
     GET_METHODS,
     IMPLEMENTED,
+    NON_BILLED_POST_METHODS,
     SAMPLES,
     call_sample,
     discover,
@@ -62,11 +63,15 @@ def spy_request(monkeypatch: pytest.MonkeyPatch, client: DevupAI | AsyncDevupAI)
 
 def test_the_sample_lists_are_consistent() -> None:
     assert len(BILLED_POST_METHODS) == 11
+    assert len(NON_BILLED_POST_METHODS) == 2
     assert len(GET_METHODS) == 7
-    assert not BILLED_POST_METHODS & GET_METHODS
-    assert set(SAMPLES) == BILLED_POST_METHODS | GET_METHODS
+    assert not (BILLED_POST_METHODS & GET_METHODS)
+    assert not (BILLED_POST_METHODS & NON_BILLED_POST_METHODS)
+    assert not (NON_BILLED_POST_METHODS & GET_METHODS)
+    assert set(SAMPLES) == BILLED_POST_METHODS | NON_BILLED_POST_METHODS | GET_METHODS
     for name, sample in SAMPLES.items():
-        assert sample.http_method == ("POST" if name in BILLED_POST_METHODS else "GET"), name
+        expected = "POST" if name in (BILLED_POST_METHODS | NON_BILLED_POST_METHODS) else "GET"
+        assert sample.http_method == expected, name
 
 
 def test_discovery_finds_every_method_and_nothing_else(client_kind: str) -> None:
@@ -83,7 +88,7 @@ def test_the_post_methods_are_exactly_the_billed_list(client_kind: str) -> None:
     found = discover(client)
     posts = {name for name, item in found.items() if item.endpoint.method == "POST"}
     gets = {name for name, item in found.items() if item.endpoint.method == "GET"}
-    assert posts == BILLED_POST_METHODS
+    assert posts == BILLED_POST_METHODS | NON_BILLED_POST_METHODS
     assert gets == GET_METHODS
     assert posts | gets == set(found)
 
@@ -92,8 +97,12 @@ def test_every_post_is_billed_and_every_get_is_not(client_kind: str) -> None:
     _, client = make_client(client_kind)
     for name, item in discover(client).items():
         endpoint = item.endpoint
-        if endpoint.method == "POST":
+        if name in BILLED_POST_METHODS:
+            assert endpoint.method == "POST", name
             assert endpoint.billed is True, name
+        elif name in NON_BILLED_POST_METHODS:
+            assert endpoint.method == "POST", name
+            assert endpoint.billed is False, name
         else:
             assert endpoint.method == "GET", name
             assert endpoint.billed is False, name
@@ -127,7 +136,11 @@ def test_the_sync_and_async_clients_agree() -> None:
 
 def _expected_policy(name: str) -> Any:
     module = _client_module()
-    return module.BILLED_POST_RETRY if name in BILLED_POST_METHODS else module.DEFAULT_RETRY
+    if name in BILLED_POST_METHODS:
+        return module.BILLED_POST_RETRY
+    if name == "audio.upload_reference":
+        return module.NON_IDEMPOTENT_POST_RETRY
+    return module.DEFAULT_RETRY
 
 
 @pytest.mark.parametrize("with_response", [False, True], ids=["plain", "with_response"])
@@ -149,7 +162,7 @@ def test_the_request_entry_receives_the_bound_policy(
 @pytest.mark.parametrize("name", IMPLEMENTED)
 def test_a_502_is_sent_again_only_for_get(client_kind: str, name: str) -> None:
     api, client = make_client(client_kind, error_response(502), sample_response(name))
-    if name in BILLED_POST_METHODS:
+    if name in BILLED_POST_METHODS or name == "audio.upload_reference":
         with pytest.raises(DevupAPIError) as caught:
             call_sample(client, name)
         assert caught.value.status == 502
@@ -167,11 +180,18 @@ def test_a_503_is_sent_again_on_both_policies(client_kind: str, name: str) -> No
 
 
 def test_every_billed_method_has_a_policy_check() -> None:
-    # No method is bound by metadata only any more (P3 removed the placeholders): every billed POST and every GET
-    # is called by the policy tests above.
+    # Every billed POST, non-billed POST, and GET is called by the policy tests above.
     assert sorted(BILLED_POST_METHODS - set(IMPLEMENTED)) == []
+    assert sorted(NON_BILLED_POST_METHODS - set(IMPLEMENTED)) == []
     assert sorted(GET_METHODS - set(IMPLEMENTED)) == []
-    assert set(IMPLEMENTED) == BILLED_POST_METHODS | GET_METHODS
-    assert len(IMPLEMENTED) == 18
-    for name in ("audio.transcriptions.create", "video.edits.create", "images.download", "me.avatar"):
+    assert set(IMPLEMENTED) == BILLED_POST_METHODS | NON_BILLED_POST_METHODS | GET_METHODS
+    assert len(IMPLEMENTED) == 20
+    for name in (
+        "audio.transcriptions.create",
+        "audio.upload_reference",
+        "chat.completions.count_tokens",
+        "video.edits.create",
+        "images.download",
+        "me.avatar",
+    ):
         assert name in IMPLEMENTED, name

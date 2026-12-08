@@ -74,6 +74,7 @@ SIDE = {TD: PARAM, TD_UNION: PARAM, STR: PARAM, MODEL: RESPONSE, MODEL_UNION: RE
 #: Contract §2.3, fixed: (spec schema name or webhook shape id, ((Python name, kind), ...)).
 MAPPING: list[tuple[str, tuple[tuple[str, str], ...]]] = [
     ("DevUpBilling", (("DevUpBilling", MODEL),)),
+    ("DevUpStreamBilling", (("DevUpStreamBilling", MODEL),)),
     ("TokenUsage", (("TokenUsage", MODEL),)),
     ("ErrorResponse", (("ErrorResponse", MODEL),)),
     ("ChatCompletionRequest", (("ChatCompletionCreateParams", TD),)),
@@ -83,6 +84,9 @@ MAPPING: list[tuple[str, tuple[tuple[str, str], ...]]] = [
     ("ChatContentPartImageUrl", (("ChatContentPartImageUrlParam", TD), ("ChatContentPartImageUrl", MODEL))),
     ("ChatContentPartFile", (("ChatContentPartFileParam", TD), ("ChatContentPartFile", MODEL))),
     ("ChatCompletionResponse", (("ChatCompletion", MODEL),)),
+    ("ChatCompletionNotice", (("ChatCompletionNotice", MODEL),)),
+    ("ChatCompletionCostEstimate", (("ChatCompletionCostEstimate", MODEL),)),
+    ("ChatCompletionTokenCountResponse", (("ChatCompletionTokenCountResponse", MODEL),)),
     ("ChatCompletionChunk", (("ChatCompletionChunk", MODEL),)),
     ("ChatCompletionStreamError", (("ChatCompletionStreamError", MODEL),)),
     ("ResponsesRequest", (("ResponseCreateParams", TD),)),
@@ -107,6 +111,8 @@ MAPPING: list[tuple[str, tuple[tuple[str, str], ...]]] = [
     ("TranscriptionRequest", (("TranscriptionCreateParams", TD),)),
     ("TranscriptionResponse", (("TranscriptionResponse", MODEL),)),
     ("TranscriptionVerboseResponse", (("TranscriptionVerboseResponse", MODEL),)),
+    ("ReferenceAudioUploadRequest", (("ReferenceAudioUploadParams", TD),)),
+    ("ReferenceAudioUploadResponse", (("ReferenceAudioUploadResponse", MODEL),)),
     ("VideoGenerationRequest", (("VideoGenerationCreateParams", TD),)),
     ("VideoGenerationFormRequest", (("VideoGenerationCreateFormParams", TD),)),
     ("VideoEditRequest", (("VideoEditCreateParams", TD),)),
@@ -116,6 +122,11 @@ MAPPING: list[tuple[str, tuple[tuple[str, str], ...]]] = [
     ("VideoReferenceAudio", (("VideoReferenceAudioParam", TD_UNION),)),
     ("VideoReferenceVoiceAudio", (("VideoReferenceVoiceAudioParam", STR),)),
     ("VideoGenerationResponse", (("VideoGenerationResponse", MODEL),)),
+    ("VideoParams", (("VideoParams", MODEL),)),
+    ("VideoParamsResolution", (("VideoParamsResolution", MODEL),)),
+    ("VideoParamsOption", (("VideoParamsOption", MODEL),)),
+    ("VideoParamsInputs", (("VideoParamsInputs", MODEL),)),
+    ("VideoParamsReferenceKind", (("VideoParamsReferenceKind", MODEL),)),
     ("ModelListResponse", (("ModelListResponse", MODEL),)),
     ("ModelObject", (("ModelObject", MODEL),)),
     ("ModelPricing", (("ModelPricing", MODEL),)),
@@ -523,6 +534,11 @@ def _choose_class(member: dict[str, Any], members: list[Any]) -> tuple[Any | Non
     exact = [c for c in classes if set(py_fields(c)) == keys]
     if len(exact) == 1:
         return exact[0], False
+    if len(exact) > 1:
+        required = spec_required(member) & keys
+        by_required = [c for c in exact if py_required(c) == required]
+        if len(by_required) == 1:
+            return by_required[0], False
     has_mapping = any("object" in py_kinds(m) and not is_class(m) for m in members)
     if member.get("additionalProperties") is True and has_mapping:
         return None, True
@@ -594,12 +610,12 @@ def report(problems: list[str]) -> str:
 # ------------------------------------------------------------------------------------------------------- tests
 
 
-def test_mapping_covers_the_54_in_scope_shapes() -> None:
-    assert len(MAPPING) == 54
+def test_mapping_covers_the_65_in_scope_shapes() -> None:
+    assert len(MAPPING) == 65
     spec_ids = [spec_id for spec_id, _ in MAPPING]
-    assert len(set(spec_ids)) == 54, "a spec shape is listed twice"
+    assert len(set(spec_ids)) == 65, "a spec shape is listed twice"
     components = [s for s in spec_ids if s not in WEBHOOK_IDS]
-    assert len(components) == 50
+    assert len(components) == 61
     assert set(components) == set(COMPONENTS) - MESSAGES_ONLY
     assert MESSAGES_ONLY <= set(COMPONENTS)
     assert [s for s in spec_ids if s in WEBHOOK_IDS] == list(WEBHOOK_IDS)
@@ -813,7 +829,8 @@ def test_devup_is_exposed_as_field_devup_with_alias(spec_id: str, name: str) -> 
     assert fields["devup"].alias == "_devup", f"{spec_id}: {name}.devup must keep the alias _devup"
     assert "_devup" not in fields
     # Required-ness and None follow the spec (checked by the required and nullability tests).
-    assert py_object("DevUpBilling") in py_members(type_hints(cls)["devup"])
+    expected_ref = ref_name(spec_properties(resolve(spec_schema(spec_id)))["_devup"]) or "DevUpBilling"
+    assert py_object(expected_ref) in py_members(type_hints(cls)["devup"])
 
 
 def test_image_params_option_schema_is_exposed_as_schema_() -> None:

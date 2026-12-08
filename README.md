@@ -203,6 +203,10 @@ done. Closing a client more than once is allowed; a closed client raises
 | Capability           | SDK method                               | API key sent             |
 | -------------------- | ---------------------------------------- | ------------------------ |
 | Chat completions     | `client.chat.completions.create()`       | Yes                      |
+| Structured outputs   | `client.chat.completions.parse()`        | Yes                      |
+| Managed chat stream  | `client.chat.completions.stream()`       | Yes                      |
+| Tool-calling runner  | `client.chat.completions.run_tools()`    | Yes                      |
+| Token counting       | `client.chat.completions.count_tokens()` | Yes                      |
 | Responses            | `client.responses.create()`              | Yes                      |
 | Image generation     | `client.images.generate()`               | Yes                      |
 | Image editing        | `client.images.edit()`                   | Yes                      |
@@ -211,6 +215,7 @@ done. Closing a client more than once is allowed; a closed client raises
 | Reranking            | `client.rerank.create()`                 | Yes                      |
 | Text-to-speech       | `client.audio.speech.create()`           | Yes                      |
 | Transcription        | `client.audio.transcriptions.create()`   | Yes                      |
+| Reference audio      | `client.audio.upload_reference()`        | Yes                      |
 | Video generation     | `client.video.generations.create()`      | Yes                      |
 | Video editing        | `client.video.edits.create()`            | Yes                      |
 | Native inference     | `client.inference.run()`                 | Yes                      |
@@ -256,7 +261,98 @@ if completion.devup is not None:
 ```
 
 `completion.devup` is the `_devup` object of the answer: the cost of the
-request and the balance after it.
+request and the balance after it. Messages accept `"developer"`, `"system"`,
+`"user"`, `"assistant"`, and `"tool"` roles, and requests also accept
+`top_logprobs`, `logit_bias`, `metadata`, `verbosity`, `safety_identifier`, and
+prompt prefix reuse options.
+
+### Token counting
+
+`client.chat.completions.count_tokens()` calls
+`POST /v1/chat/completions/count_tokens` to estimate input tokens and cost in
+DZD before sending a completion. The call is not billed.
+
+```python
+estimate = client.chat.completions.count_tokens(
+    model="<chat-model-id>",
+    messages=[{"role": "user", "content": "Estimate my prompt size."}],
+    max_tokens=512,
+)
+
+print("Input tokens:", estimate.input_tokens)
+print("Estimated input cost (DZD):", estimate.estimate.input_cost_dzd)
+print("Maximum cost (DZD):", estimate.estimate.max_cost_dzd)
+```
+
+### Structured outputs
+
+`client.chat.completions.parse()` sends one chat completion request with a
+Pydantic v2 `BaseModel` subclass (or a raw `response_format` mapping) and
+attaches the validated result to `choices[i].message.parsed`. It never sends a
+local follow-up retry: a truncated reply (`finish_reason == "length"`) raises
+`LengthFinishReasonError`, invalid JSON or schema validation failure raises
+`StructuredOutputParseError`, and a model refusal leaves `message.parsed` as
+`None` with `message.refusal` set.
+
+```python
+from pydantic import BaseModel
+
+
+class Summary(BaseModel):
+    topic: str
+    points: list[str]
+
+
+parsed = client.chat.completions.parse(
+    model="<chat-model-id>",
+    messages=[{"role": "user", "content": "Summarize renewable energy in three points."}],
+    response_format=Summary,
+)
+
+message = parsed.choices[0].message
+if message is not None and message.parsed is not None:
+    print(message.parsed.topic, message.parsed.points)
+```
+
+### Tool-calling runner
+
+`client.chat.completions.run_tools()` runs a bounded multi-turn tool-calling
+loop until the model stops requesting tool calls or `max_iterations` (default
+`10`) is reached. **Every iteration sends a separate billed
+`POST /v1/chat/completions` request.** When `max_iterations` is reached while
+the model still requests tools, the call raises `MaxToolIterationsError`
+carrying the partial `completions`, `messages`, `usage`, and `devups`. If a
+tool handler raises an exception, the runner sends the error back to the model
+as a `"tool"` message and continues the loop rather than retrying the HTTP
+request.
+
+```python
+from pydantic import BaseModel
+
+from devupai import pydantic_function_tool
+
+
+class WeatherArgs(BaseModel):
+    city: str
+
+
+weather_tool = pydantic_function_tool(
+    WeatherArgs,
+    name="get_weather",
+    description="Return current weather for a city.",
+    function=lambda args: {"city": args.city, "celsius": 24},
+)
+
+result = client.chat.completions.run_tools(
+    model="<chat-model-id>",
+    messages=[{"role": "user", "content": "What is the weather in Algiers?"}],
+    tools=[weather_tool],
+    max_iterations=5,
+)
+
+print(result.final_content)
+print("Iterations:", result.iterations, "Total tokens:", result.usage.total_tokens)
+```
 
 ## Streaming
 
@@ -326,6 +422,51 @@ call raises `ValueError` before anything is sent. Any other `stream` value in
 `extra_body` is sent as given. `stream_idle_timeout` ends a stream that
 receives no data for that many seconds; see
 [Timeouts and Cancellation](#timeouts-and-cancellation).
+
+### Managed chat stream helper
+
+`client.chat.completions.stream()` returns a managed context manager
+(`ChatCompletionStream` on `DevupAI`, `AsyncChatCompletionStream` on
+`AsyncDevupAI`) that sets `stream=True` and `stream_options={"include_usage": True}`,
+yields typed delta events (or plain text via `.text_stream`), accumulates the
+final completion, and optionally validates a Pydantic `response_format` at stream
+end. An in-band error reported after HTTP 200 raises the exact `DevupAPIError`
+from iteration and from `get_final_*()` / `until_done()`.
+
+```python
+with client.chat.completions.stream(
+    model="<chat-model-id>",
+    messages=[{"role": "user", "content": "Write a short poem about Algiers."}],
+) as stream:
+    for text in stream.text_stream:
+        print(text, end="", flush=True)
+    final = stream.get_final_completion()
+    print("\nUsage:", final.usage)
+```
+
+With `AsyncDevupAI`, `stream()` is opened directly with `async with` (no
+`await` before `async with`):
+
+```python
+import asyncio
+
+from devupai import AsyncDevupAI
+
+
+async def main() -> None:
+    async with AsyncDevupAI() as client:
+        async with client.chat.completions.stream(
+            model="<chat-model-id>",
+            messages=[{"role": "user", "content": "Write a short poem about Algiers."}],
+        ) as stream:
+            async for text in stream.text_stream:
+                print(text, end="", flush=True)
+            final = await stream.get_final_completion()
+            print("\nTokens:", final.usage.total_tokens if final.usage else None)
+
+
+asyncio.run(main())
+```
 
 ---
 
@@ -499,8 +640,8 @@ Use the mask format the model lists in `image_params.inputs.mask_format`:
 ### File inputs
 
 Every method that uploads a file (`images.edit()`, `audio.transcriptions.create()`,
-`video.generations.create()`, `video.edits.create()`, and `inference.run()`)
-takes the same file inputs:
+`audio.upload_reference()`, `video.generations.create()`, `video.edits.create()`,
+and `inference.run()`) takes the same file inputs:
 
 | Input                                                            | Filename sent                     | Notes                                                        |
 | ---------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------ |
@@ -567,6 +708,10 @@ A value the model does not accept returns HTTP 400 `invalid_value`, and the
 message names what the model accepts. An option the model marks as
 `required`, left out, returns HTTP 400 `missing_required_parameter`. Both are
 raised as `BadRequestError`.
+
+Video models expose their options in `video_params` (type `VideoParams`) on
+`ModelObject`: `resolutions`, `options`, `inputs` (frame image support and
+reference media limits), `unavailable_with`, and `prompt_max_length`.
 
 ---
 
@@ -747,6 +892,24 @@ transcript = client.audio.transcriptions.create(
 print(transcript.text, transcript.duration)
 for word in transcript.words or []:
     print(word.word, word.start, word.end)
+```
+
+</details>
+
+<details>
+<summary><strong>Upload reference audio</strong></summary>
+
+`client.audio.upload_reference()` uploads a [file input](#file-inputs) to
+`POST /v1/audio/upload-reference` as `multipart/form-data` and returns a
+temporary URL (`ReferenceAudioUploadResponse`) that you can pass to
+`client.audio.speech.create(..., referenceAudioUrl=...)`. The upload itself is
+not billed.
+
+```python
+from pathlib import Path
+
+uploaded = client.audio.upload_reference(file=Path("voice-sample.wav"))
+print("Reference URL:", uploaded.url, "Expires at:", uploaded.expires_at)
 ```
 
 </details>
@@ -1195,8 +1358,8 @@ body fields. They apply to that call only.
 | `timeout`             | `float`                   | All                                                           | Seconds for this call, instead of the client `timeout`. |
 | `max_retries`         | `int`                     | All                                                           | Retries for this call, instead of the client `max_retries`. |
 | `extra_headers`       | `Mapping[str, str]`       | All                                                           | Extra headers for this request. |
-| `extra_body`          | `Mapping[str, object]`    | Every `POST` method except `audio.transcriptions.create()` and `video.edits.create()` | Fields added to the body, merged last. |
-| `stream_idle_timeout` | `float`                   | `chat.completions.create()`, `responses.create()`             | Idle limit for this stream, instead of the client setting. `0` turns it off. |
+| `extra_body`          | `Mapping[str, object]`    | Every `POST` method except `audio.transcriptions.create()`, `audio.upload_reference()`, and `video.edits.create()` | Fields added to the body, merged last. |
+| `stream_idle_timeout` | `float`                   | `chat.completions.create()`, `chat.completions.stream()`, `responses.create()` | Idle limit for this stream, instead of the client setting. `0` turns it off. |
 | `if_none_match`       | `str`                     | `models.list()`, `models.retrieve()`, `me.avatar()`           | Sends `If-None-Match` with this value. |
 | `response_type`       | `"json"` or `"binary"`    | `inference.run()`                                             | `"binary"` returns a [binary result](#binary-results). |
 
@@ -1224,6 +1387,7 @@ return an `APIResponse`:
 | `request_id`        | `str \| None`    | The `x-request-id` header. Include it when you contact support.     |
 | `client_request_id` | `str \| None`    | The `x-client-request-id` header.                                   |
 | `warnings`          | `list[str]`      | Notice codes from the `X-DEVUP-Warnings` header (empty when none).  |
+| `rate_limit`        | `RateLimitInfo \| None` | Parsed `X-RateLimit-*` and `Retry-After` headers, or `None` when absent. |
 
 ```python
 result = client.chat.completions.with_response.create(
@@ -1243,15 +1407,17 @@ On `AsyncDevupAI`, await it the same way:
 `await client.chat.completions.with_response.create(...)`.
 
 Streams expose the same information directly: `stream.response`,
-`stream.request_id`, `stream.client_request_id`, and `stream.warnings`. Binary
-results carry `request_id` and `headers`. Errors carry `request_id`,
-`client_request_id`, and `warnings` too.
+`stream.request_id`, `stream.client_request_id`, `stream.warnings`, and
+`stream.rate_limit`. Binary results carry `request_id` and `headers`. Errors
+carry `request_id`, `client_request_id`, `warnings`, and `rate_limit` too.
+You can also parse any header mapping directly with `parse_rate_limit(headers)`.
 
 `warnings` lists the notice codes of the `X-DEVUP-Warnings` response header,
 split at the commas (for example `parameter_not_supported`). Some answers also
-list the notices in the body, in `devup.warnings`. The codes are stable: use
-them in your code, not the message text. Notices are informational: the
-request was answered.
+list the notices in the body, in `devup.warnings`. Exported `NOTICE_CODES` and
+`ERROR_CODES` list the stable code constants documented by the API: use codes
+in your application logic rather than message text. Notices are informational:
+the request was answered.
 
 ---
 
@@ -1266,8 +1432,9 @@ is not retried.
 
 | Requests | Sent again after |
 | -------- | ---------------- |
-| Billed requests: chat completions, Responses, embeddings, rerank, `images.generate()`, `images.edit()`, speech, transcriptions, video generations and edits, and `inference.run()` | 429 and 503, and a connection that could not be opened |
-| Other requests: models, balance, account profile and picture, health, and `images.download()` | 408, 429, 502, 503, and 504, and connection errors other than a read or write timeout |
+| Billed requests: chat completions (`create`, `parse`, `stream`, each turn of `run_tools`), Responses, embeddings, rerank, `images.generate()`, `images.edit()`, speech, transcriptions, video generations and edits, and `inference.run()` | 429 and 503, and a connection that could not be opened |
+| Non-billed upload: `audio.upload_reference()` | 429 and 503, and a connection that could not be opened |
+| Safe and read-only requests: `chat.completions.count_tokens()`, models, balance, account profile and picture, health, and `images.download()` | 408, 429, 502, 503, and 504, and connection errors other than a read or write timeout |
 
 A billed request is sent again only after a 429 or 503 answer, or when the
 connection could not be opened (it could not be established, or no connection
@@ -1369,6 +1536,9 @@ of `DevupAPIError`.
 | `APIConnectionError`            | `0`        | The API could not be reached. |
 | `APITimeoutError`               | `0`        | The call exceeded `timeout` or `stream_idle_timeout`. A subclass of `APIConnectionError`. |
 | `DevupAPIError`                 | other      | Any other status. |
+| `LengthFinishReasonError`       | —          | Raised by `chat.completions.parse()` or schema-backed `chat.completions.stream()` when `finish_reason == "length"`. Carries `completion`, `request_id`, and `warnings`. |
+| `StructuredOutputParseError`    | —          | Raised by `chat.completions.parse()` or schema-backed `chat.completions.stream()` when JSON decoding or Pydantic validation fails. Carries `completion`, `raw_content`, `request_id`, and `warnings`. |
+| `MaxToolIterationsError`        | —          | Raised by `chat.completions.run_tools()` when `max_iterations` is reached with pending tool calls. Carries `max_iterations`, `completions`, `messages`, `usage`, and `devups`. |
 | `DevupWebhookVerificationError` | —          | A webhook delivery could not be verified; see [Webhooks](#verification-error-reasons). Not an API error: it carries a `reason` and a message, and no status. |
 
 | Field               | Type             | Description |
@@ -1383,6 +1553,7 @@ of `DevupAPIError`.
 | `retry_after`       | `str \| None`    | Raw `Retry-After` header value. |
 | `retry_after_ms`    | `float \| None`  | Suggested wait in milliseconds, when the answer gives one. |
 | `warnings`          | `list[str]`      | Notice codes from the `X-DEVUP-Warnings` header (empty when none). |
+| `rate_limit`        | `RateLimitInfo \| None` | Parsed `X-RateLimit-*` and `Retry-After` headers, or `None` when absent. |
 | `headers`           | `dict[str, str]` | Response headers, with lower-case names. |
 
 The underlying exception, when there is one, is chained as `__cause__`. The
@@ -1455,11 +1626,11 @@ The SDK checks options and arguments before anything is sent:
 
 ## Request Size Limits
 
-The request body of chat completions, Responses, embeddings, rerank, image
-generation and edits, speech, transcriptions, video, and native inference can
-be up to 10,485,760 bytes (10 MiB), uploaded files and Base64-encoded file data
-included. A larger body returns HTTP 413
-`payload_too_large`, raised as `PayloadTooLargeError`; the body is not
+The request body of chat completions, token counting, Responses, embeddings,
+rerank, image generation and edits, speech, transcriptions, reference audio
+uploads, video, and native inference can be up to 10,485,760 bytes (10 MiB),
+uploaded files and Base64-encoded file data included. A larger body returns
+HTTP 413 `payload_too_large`, raised as `PayloadTooLargeError`; the body is not
 processed and the request is not charged. For large input images or video
 media, send an `https://` URL instead of the file.
 

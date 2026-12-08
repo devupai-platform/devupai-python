@@ -61,6 +61,7 @@ __all__ = [
     "DEFAULT_TIMEOUT",
     "INITIAL_RETRY_DELAY",
     "MAX_RETRY_DELAY",
+    "NON_IDEMPOTENT_POST_RETRY",
     "USER_AGENT",
     "AsyncDevupAI",
     "DebugEvent",
@@ -181,6 +182,10 @@ BILLED_POST_RETRY = RetryPolicy(frozenset({429, 503}), "not_sent")
 """The retries of a billed ``POST``: only 429 and 503, which the API answers before any work runs, and a connection
 that was never opened. A 408, 502 or 504 answer, or a connection lost after it was opened, can come after the
 request was processed and charged, so it is not retried."""
+
+NON_IDEMPOTENT_POST_RETRY = RetryPolicy(frozenset({429, 503}), "not_sent")
+"""The retries of a non-billed ``POST`` with server-side side effects (such as uploading a reference audio clip):
+only 429, 503, and a connection that was never opened, so retries never duplicate stored resources."""
 
 
 def _retry_refused(headers: Mapping[str, str]) -> bool:
