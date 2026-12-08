@@ -37,7 +37,10 @@ def is_schema_response_format(value: object) -> bool:
     """True when ``value`` requests JSON schema structured output."""
     if is_pydantic_model_type(value):
         return True
-    return isinstance(value, Mapping) and value.get("type") == "json_schema"
+    if isinstance(value, Mapping):
+        mapping = cast("Mapping[str, object]", value)
+        return mapping.get("type") == "json_schema"
+    return False
 
 
 _SCHEMA_MAP_KEYWORDS = frozenset({"properties", "$defs", "definitions", "patternProperties", "dependentSchemas"})
@@ -62,16 +65,19 @@ def _normalize_schema_node(node: object) -> Any:
     if not isinstance(node, dict):
         return node
 
+    source = cast("dict[str, object]", node)
     out: dict[str, Any] = {}
-    for key, value in node.items():
+    for key, value in source.items():
         if key == "$schema":
             continue
         if key in _SCHEMA_MAP_KEYWORDS and isinstance(value, dict):
-            out[key] = {k: _normalize_schema_node(v) for k, v in value.items()}
+            nested_map = cast("dict[str, object]", value)
+            out[key] = {k: _normalize_schema_node(v) for k, v in nested_map.items()}
         elif key in _SCHEMA_LIST_KEYWORDS and isinstance(value, list):
-            out[key] = [_normalize_schema_node(item) for item in value]
+            nested_list = cast("list[object]", value)
+            out[key] = [_normalize_schema_node(item) for item in nested_list]
         elif key in _SCHEMA_VALUE_KEYWORDS and isinstance(value, dict):
-            out[key] = _normalize_schema_node(value)
+            out[key] = _normalize_schema_node(cast("dict[str, object]", value))
         else:
             out[key] = value
 
@@ -79,7 +85,7 @@ def _normalize_schema_node(node: object) -> Any:
         out["additionalProperties"] = False
         props = out.get("properties")
         if isinstance(props, dict):
-            out["required"] = list(props.keys())
+            out["required"] = list(cast("dict[str, object]", props).keys())
 
     return out
 
@@ -139,7 +145,7 @@ def parse_completion_choices(
         message = choice.message
         if message is None:
             parsed_choices.append(
-                ParsedChatCompletionChoice.model_construct(
+                ParsedChatCompletionChoice[Any].model_construct(
                     index=choice.index,
                     message=None,
                     logprobs=choice.logprobs,
@@ -178,7 +184,7 @@ def parse_completion_choices(
                     notices=notices,
                 ) from exc
 
-        parsed_message: ParsedChatCompletionMessage[Any] = ParsedChatCompletionMessage.model_construct(
+        parsed_message: ParsedChatCompletionMessage[Any] = ParsedChatCompletionMessage[Any].model_construct(
             role=message.role,
             content=message.content,
             reasoning_content=message.reasoning_content,
@@ -189,7 +195,7 @@ def parse_completion_choices(
             parsed=parsed_value,
         )
         parsed_choices.append(
-            ParsedChatCompletionChoice.model_construct(
+            ParsedChatCompletionChoice[Any].model_construct(
                 index=choice.index,
                 message=parsed_message,
                 logprobs=choice.logprobs,
@@ -197,7 +203,7 @@ def parse_completion_choices(
             )
         )
 
-    return ParsedChatCompletion.model_construct(
+    return ParsedChatCompletion[Any].model_construct(
         id=completion.id,
         object=completion.object,
         created=completion.created,

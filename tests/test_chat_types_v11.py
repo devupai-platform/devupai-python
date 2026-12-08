@@ -92,3 +92,12 @@ def test_exports_all_22_notice_codes_and_76_public_error_codes() -> None:
     assert len(error_codes) >= 76
     for code in REQUIRED_NEW_ERROR_CODES:
         assert code in error_codes, f"ERROR_CODES missing {code}"
+
+
+def test_helper_params_typeddicts_are_public_exports() -> None:
+    import devupai.types.chat as chat_types
+
+    for name in ("ChatCompletionParseParams", "ChatCompletionStreamParams", "ChatCompletionToolRunParams"):
+        assert name in chat_types.__all__, f"{name} missing from devupai.types.chat.__all__"
+        assert name in dt.__all__, f"{name} missing from devupai.types.__all__"
+        assert getattr(dt, name) is getattr(chat_types, name)

@@ -41,9 +41,9 @@ if TYPE_CHECKING:
     from devupai.types.chat import (
         ChatCompletionCreateParamsNonStreaming,
         ChatCompletionCreateParamsStreaming,
-        _ChatCompletionParseParams,
-        _ChatCompletionStreamParams,
-        _ChatCompletionToolRunParams,
+        ChatCompletionParseParams,
+        ChatCompletionStreamParams,
+        ChatCompletionToolRunParams,
     )
 
 _ModelT = TypeVar("_ModelT", bound=BaseModel)
@@ -222,7 +222,7 @@ class CompletionsWithResponse(SyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionParseParams],
+        **params: Unpack[ChatCompletionParseParams],
     ) -> APIResponse[ParsedChatCompletion[_ModelT]]: ...
     @overload
     def parse(
@@ -233,7 +233,7 @@ class CompletionsWithResponse(SyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionParseParams],
+        **params: Unpack[ChatCompletionParseParams],
     ) -> APIResponse[ParsedChatCompletion[Any]]: ...
     def parse(
         self,
@@ -243,7 +243,7 @@ class CompletionsWithResponse(SyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionParseParams],
+        **params: Unpack[ChatCompletionParseParams],
     ) -> APIResponse[ParsedChatCompletion[Any]]:
         """Creates a structured-output completion and parses ``message.parsed``; see :meth:`Completions.parse`."""
         body = json_body(params, extra_body)
@@ -381,7 +381,7 @@ class Completions(SyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionParseParams],
+        **params: Unpack[ChatCompletionParseParams],
     ) -> ParsedChatCompletion[_ModelT]: ...
     @overload
     def parse(
@@ -392,7 +392,7 @@ class Completions(SyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionParseParams],
+        **params: Unpack[ChatCompletionParseParams],
     ) -> ParsedChatCompletion[Any]: ...
     def parse(
         self,
@@ -402,7 +402,7 @@ class Completions(SyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionParseParams],
+        **params: Unpack[ChatCompletionParseParams],
     ) -> ParsedChatCompletion[Any]:
         """Sends one chat completion request and parses the structured JSON reply into ``choices[].message.parsed``.
 
@@ -428,7 +428,7 @@ class Completions(SyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionStreamParams],
+        **params: Unpack[ChatCompletionStreamParams],
     ) -> ChatCompletionStream[_ModelT]: ...
     @overload
     def stream(
@@ -440,7 +440,7 @@ class Completions(SyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionStreamParams],
+        **params: Unpack[ChatCompletionStreamParams],
     ) -> ChatCompletionStream[Any]: ...
     def stream(
         self,
@@ -451,33 +451,33 @@ class Completions(SyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionStreamParams],
+        **params: Unpack[ChatCompletionStreamParams],
     ) -> ChatCompletionStream[Any]:
         """Opens a managed chat completion stream context manager with accumulation and final accessors.
 
         Always sets ``stream=True`` and ``stream_options={"include_usage": True}``, skips SSE comments,
         and raises the exact :class:`~devupai.DevupAPIError` for in-band stream errors after HTTP 200.
         """
-        call_params: dict[str, Any] = dict(params)
+        call_params: dict[str, object] = dict(params)
         existing_so = call_params.get("stream_options")
-        merged_so: dict[str, object] = dict(existing_so) if isinstance(existing_so, Mapping) else {}
+        merged_so: dict[str, object] = (
+            dict(cast("Mapping[str, object]", existing_so)) if isinstance(existing_so, Mapping) else {}
+        )
         merged_so["include_usage"] = True
         call_params["stream_options"] = merged_so
+        call_params["stream"] = True
         if response_format is not None:
             call_params["response_format"] = resolve_response_format(response_format)
+        stream_params = cast("ChatCompletionCreateParamsStreaming", call_params)
 
         def _open() -> Stream[ChatCompletionChunk]:
-            return cast(
-                "Stream[ChatCompletionChunk]",
-                self.create(
-                    extra_headers=extra_headers,
-                    timeout=timeout,
-                    max_retries=max_retries,
-                    extra_body=extra_body,
-                    stream_idle_timeout=stream_idle_timeout,
-                    stream=True,
-                    **call_params,
-                ),
+            return self.create(
+                extra_headers=extra_headers,
+                timeout=timeout,
+                max_retries=max_retries,
+                extra_body=extra_body,
+                stream_idle_timeout=stream_idle_timeout,
+                **stream_params,
             )
 
         return ChatCompletionStream(_open, response_format)
@@ -491,7 +491,7 @@ class Completions(SyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionToolRunParams],
+        **params: Unpack[ChatCompletionToolRunParams],
     ) -> ChatCompletionToolRunResult:
         """Runs a bounded multi-turn tool-calling loop until no tool calls remain or ``max_iterations`` is reached.
 
@@ -619,7 +619,7 @@ class AsyncCompletionsWithResponse(AsyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionParseParams],
+        **params: Unpack[ChatCompletionParseParams],
     ) -> APIResponse[ParsedChatCompletion[_ModelT]]: ...
     @overload
     async def parse(
@@ -630,7 +630,7 @@ class AsyncCompletionsWithResponse(AsyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionParseParams],
+        **params: Unpack[ChatCompletionParseParams],
     ) -> APIResponse[ParsedChatCompletion[Any]]: ...
     async def parse(
         self,
@@ -640,7 +640,7 @@ class AsyncCompletionsWithResponse(AsyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionParseParams],
+        **params: Unpack[ChatCompletionParseParams],
     ) -> APIResponse[ParsedChatCompletion[Any]]:
         """Creates a structured-output completion and parses ``message.parsed``; see :meth:`AsyncCompletions.parse`."""
         body = json_body(params, extra_body)
@@ -773,7 +773,7 @@ class AsyncCompletions(AsyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionParseParams],
+        **params: Unpack[ChatCompletionParseParams],
     ) -> ParsedChatCompletion[_ModelT]: ...
     @overload
     async def parse(
@@ -784,7 +784,7 @@ class AsyncCompletions(AsyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionParseParams],
+        **params: Unpack[ChatCompletionParseParams],
     ) -> ParsedChatCompletion[Any]: ...
     async def parse(
         self,
@@ -794,7 +794,7 @@ class AsyncCompletions(AsyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionParseParams],
+        **params: Unpack[ChatCompletionParseParams],
     ) -> ParsedChatCompletion[Any]:
         """Sends one chat completion request and parses the structured JSON reply into ``choices[].message.parsed``.
 
@@ -821,7 +821,7 @@ class AsyncCompletions(AsyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionStreamParams],
+        **params: Unpack[ChatCompletionStreamParams],
     ) -> AsyncChatCompletionStream[_ModelT]: ...
     @overload
     def stream(
@@ -833,7 +833,7 @@ class AsyncCompletions(AsyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionStreamParams],
+        **params: Unpack[ChatCompletionStreamParams],
     ) -> AsyncChatCompletionStream[Any]: ...
     def stream(
         self,
@@ -844,33 +844,33 @@ class AsyncCompletions(AsyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionStreamParams],
+        **params: Unpack[ChatCompletionStreamParams],
     ) -> AsyncChatCompletionStream[Any]:
         """Opens a managed async chat completion stream context manager with accumulation and final accessors.
 
         Always sets ``stream=True`` and ``stream_options={"include_usage": True}``, skips SSE comments,
         and raises the exact :class:`~devupai.DevupAPIError` for in-band stream errors after HTTP 200.
         """
-        call_params: dict[str, Any] = dict(params)
+        call_params: dict[str, object] = dict(params)
         existing_so = call_params.get("stream_options")
-        merged_so: dict[str, object] = dict(existing_so) if isinstance(existing_so, Mapping) else {}
+        merged_so: dict[str, object] = (
+            dict(cast("Mapping[str, object]", existing_so)) if isinstance(existing_so, Mapping) else {}
+        )
         merged_so["include_usage"] = True
         call_params["stream_options"] = merged_so
+        call_params["stream"] = True
         if response_format is not None:
             call_params["response_format"] = resolve_response_format(response_format)
+        stream_params = cast("ChatCompletionCreateParamsStreaming", call_params)
 
         async def _open() -> AsyncStream[ChatCompletionChunk]:
-            return cast(
-                "AsyncStream[ChatCompletionChunk]",
-                await self.create(
-                    extra_headers=extra_headers,
-                    timeout=timeout,
-                    max_retries=max_retries,
-                    extra_body=extra_body,
-                    stream_idle_timeout=stream_idle_timeout,
-                    stream=True,
-                    **call_params,
-                ),
+            return await self.create(
+                extra_headers=extra_headers,
+                timeout=timeout,
+                max_retries=max_retries,
+                extra_body=extra_body,
+                stream_idle_timeout=stream_idle_timeout,
+                **stream_params,
             )
 
         return AsyncChatCompletionStream(_open, response_format)
@@ -884,7 +884,7 @@ class AsyncCompletions(AsyncAPIResource):
         timeout: float | None = None,
         max_retries: int | None = None,
         extra_body: Mapping[str, object] | None = None,
-        **params: Unpack[_ChatCompletionToolRunParams],
+        **params: Unpack[ChatCompletionToolRunParams],
     ) -> ChatCompletionToolRunResult:
         """Runs a bounded async multi-turn tool-calling loop until no tool calls remain or ``max_iterations`` is
         reached.

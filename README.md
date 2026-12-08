@@ -1767,6 +1767,21 @@ export DEVUP_API_KEY="<your-api-key>"
 The scripts in `examples/` read the model id from the `DEVUP_MODEL`
 environment variable.
 
+### Local checks
+
+Run the full CI check suite locally before opening a pull request or tagging a release:
+
+```bash
+python scripts/sync_spec.py --check
+python -m mypy
+python -m pyright
+python -m ruff check .
+python -m pytest
+python -m build --no-isolation
+python -m twine check --strict dist/*
+python scripts/check_wheel_contents.py dist
+```
+
 ---
 
 # License

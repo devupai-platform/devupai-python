@@ -2,6 +2,24 @@
 
 All notable changes to the `devupai` Python package are documented in this file.
 
+## [1.1.1]
+
+No breaking changes. Type hints of the 1.1.0 helpers (`parse`, `stream`,
+`run_tools`, and `pydantic_function_tool`) are now complete for strict type
+checkers such as pyright, with no runtime behaviour change. Upgrade with
+`pip install --upgrade devupai`.
+
+### Changed
+
+- Type hints for `client.chat.completions.parse()`,
+  `client.chat.completions.stream()`, `client.chat.completions.run_tools()`,
+  and `pydantic_function_tool()` now pass strict pyright checks without
+  partial unknowns or incompatible field overrides.
+- `ChatCompletionParseParams`, `ChatCompletionStreamParams`, and
+  `ChatCompletionToolRunParams` are now public exports of `devupai.types`.
+- `pydantic_function_tool()` is now generic over its Pydantic model class so
+  the `function` callback parameter is inferred automatically.
+
 ## [1.1.0]
 
 No breaking changes. Adds chat preflight token counting, structured-output
