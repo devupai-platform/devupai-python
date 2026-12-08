@@ -26,10 +26,13 @@ __all__ = [
     "ChatCompletionMessage",
     "ChatCompletionMessageParam",
     "ChatCompletionNotice",
+    "ChatCompletionParseParams",
     "ChatCompletionPromptRetentionExplicit",
     "ChatCompletionPromptRetentionImplicit",
     "ChatCompletionStreamError",
+    "ChatCompletionStreamParams",
     "ChatCompletionTokenCountResponse",
+    "ChatCompletionToolRunParams",
     "ChatContentPart",
     "ChatContentPartFile",
     "ChatContentPartFileFile",
@@ -164,20 +167,20 @@ class _ChatCompletionCommonParams(TypedDict, total=False):
     verbosity: Literal["low", "medium", "high"]
 
 
-class _ChatCompletionParseParams(_ChatCompletionCommonParams, total=False):
+class ChatCompletionParseParams(_ChatCompletionCommonParams, total=False):
     """Parameters accepted by ``chat.completions.parse()`` alongside its explicit ``response_format`` parameter."""
 
     tools: Sequence[Mapping[str, object]]
     stream: NotRequired[Literal[False]]
 
 
-class _ChatCompletionStreamParams(_ChatCompletionCommonParams, total=False):
+class ChatCompletionStreamParams(_ChatCompletionCommonParams, total=False):
     """Parameters accepted by ``chat.completions.stream()`` alongside its explicit ``response_format`` parameter."""
 
     tools: Sequence[Mapping[str, object]]
 
 
-class _ChatCompletionToolRunParams(_ChatCompletionCommonParams, total=False):
+class ChatCompletionToolRunParams(_ChatCompletionCommonParams, total=False):
     """Parameters accepted by ``chat.completions.run_tools()`` alongside its explicit ``tools`` parameter."""
 
     response_format: Mapping[str, object]
@@ -375,14 +378,25 @@ class ParsedChatCompletionMessage(ChatCompletionMessage, Generic[ParsedT]):
     parsed: ParsedT | None = None
 
 
-class ParsedChatCompletionChoice(ChatCompletionChoice, Generic[ParsedT]):
+class ParsedChatCompletionChoice(DevupModel, Generic[ParsedT]):
     """One choice of a parsed chat completion."""
 
+    index: int | None = None
     message: ParsedChatCompletionMessage[ParsedT] | None = None
+    logprobs: dict[str, object] | None = None
+    finish_reason: Literal["stop", "length", "tool_calls", "content_filter"] | str | None = None
 
 
-class ParsedChatCompletion(ChatCompletion, Generic[ParsedT]):
+class ParsedChatCompletion(DevupModel, Generic[ParsedT]):
     """The response of ``chat.completions.parse()`` and schema-backed ``chat.completions.stream()``."""
 
-    choices: list[ParsedChatCompletionChoice[ParsedT]]  # type: ignore[assignment]
-    devup: DevUpBilling | DevUpStreamBilling | None = Field(default=None, alias="_devup")  # type: ignore[assignment]
+    id: str
+    object: Literal["chat.completion"] | str
+    created: int
+    model: str
+    service_tier: str | None = None
+    choices: list[ParsedChatCompletionChoice[ParsedT]]
+    system_fingerprint: str | None = None
+    usage: TokenUsage | None = None
+    devup: DevUpBilling | DevUpStreamBilling | None = Field(default=None, alias="_devup")
+    """Billing details of the request or stream (``_devup`` on the wire)."""

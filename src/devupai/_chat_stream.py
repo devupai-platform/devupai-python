@@ -108,6 +108,14 @@ class _MutableToolCall:
         }
 
 
+def _empty_tool_calls() -> dict[int, _MutableToolCall]:
+    return {}
+
+
+def _empty_int_set() -> set[int]:
+    return set()
+
+
 @dataclass
 class _ChoiceAccumulator:
     index: int
@@ -116,8 +124,8 @@ class _ChoiceAccumulator:
     reasoning_content: str | None = None
     refusal: str | None = None
     finish_reason: str | None = None
-    tool_calls: dict[int, _MutableToolCall] = field(default_factory=dict)
-    emitted_tool_calls: set[int] = field(default_factory=set)
+    tool_calls: dict[int, _MutableToolCall] = field(default_factory=_empty_tool_calls)
+    emitted_tool_calls: set[int] = field(default_factory=_empty_int_set)
 
 
 class _StreamAccumulator:
@@ -259,7 +267,7 @@ class _StreamAccumulator:
             msg = choice.message
             parsed_msg: ParsedChatCompletionMessage[Any] | None = None
             if msg is not None:
-                parsed_msg = ParsedChatCompletionMessage.model_construct(
+                parsed_msg = ParsedChatCompletionMessage[Any].model_construct(
                     role=msg.role,
                     content=msg.content,
                     reasoning_content=msg.reasoning_content,
@@ -270,14 +278,14 @@ class _StreamAccumulator:
                     parsed=None,
                 )
             parsed_choices.append(
-                ParsedChatCompletionChoice.model_construct(
+                ParsedChatCompletionChoice[Any].model_construct(
                     index=choice.index,
                     message=parsed_msg,
                     logprobs=choice.logprobs,
                     finish_reason=choice.finish_reason,
                 )
             )
-        return ParsedChatCompletion.model_construct(
+        return ParsedChatCompletion[Any].model_construct(
             id=completion.id,
             object=completion.object,
             created=completion.created,

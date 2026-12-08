@@ -6,9 +6,9 @@ import inspect
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
-import anyio
+from anyio.lowlevel import checkpoint_if_cancelled
 from pydantic import BaseModel
 
 from devupai._errors import MaxToolIterationsError
@@ -37,6 +37,8 @@ __all__ = [
 DEFAULT_MAX_TOOL_ITERATIONS: int = 10
 """Default upper bound on model turns executed by ``chat.completions.run_tools()``."""
 
+_ModelT = TypeVar("_ModelT", bound=BaseModel)
+
 
 @dataclass(frozen=True)
 class RunnableTool:
@@ -60,13 +62,19 @@ class RunnableTool:
         return {"type": "function", "function": fn}
 
 
+def _require_non_empty_name(value: object) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Tool name must be a non-empty string.")
+    return value
+
+
 def pydantic_function_tool(
-    model: type[BaseModel],
+    model: type[_ModelT],
     *,
     name: str | None = None,
     description: str | None = None,
     strict: bool = True,
-    function: Callable[..., Any] | None = None,
+    function: Callable[[_ModelT], Any] | None = None,
 ) -> RunnableTool:
     """Builds a :class:`RunnableTool` from a Pydantic v2 ``BaseModel`` class.
 
@@ -81,9 +89,7 @@ def pydantic_function_tool(
         if strict
         else {k: v for k, v in raw_schema.items() if k != "$schema"}
     )
-    resolved_name = name if name is not None else model.__name__
-    if not isinstance(resolved_name, str) or not resolved_name.strip():
-        raise ValueError("Tool name must be a non-empty string.")
+    resolved_name = _require_non_empty_name(name if name is not None else model.__name__)
     resolved_description = description
     if resolved_description is None and model.__doc__:
         stripped = model.__doc__.strip()
@@ -121,12 +127,22 @@ class ChatCompletionToolRunResult:
     """Per-iteration ``_devup`` billing records, in order."""
 
 
+def _empty_int_dict() -> dict[str, int]:
+    return {}
+
+
+def _as_str_mapping(value: object) -> Mapping[str, object] | None:
+    if isinstance(value, Mapping):
+        return cast("Mapping[str, object]", value)
+    return None
+
+
 @dataclass
 class _UsageTotals:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
-    prompt_details: dict[str, int] = field(default_factory=dict)
+    prompt_details: dict[str, int] = field(default_factory=_empty_int_dict)
     reasoning_tokens: int = 0
     has_reasoning_tokens: bool = False
 
@@ -183,24 +199,25 @@ def _normalize_tools(
             wire_tools.append(item.to_wire_tool())
             continue
 
-        if not isinstance(item, Mapping):
+        item_map = _as_str_mapping(item)
+        if item_map is None:
             raise TypeError("Each tool must be a RunnableTool or a mapping.")
-        raw_fn = item.get("function")
-        if not isinstance(raw_fn, Mapping):
+        raw_fn = _as_str_mapping(item_map.get("function"))
+        if raw_fn is None:
             raise TypeError('Each mapping tool must contain a "function" mapping.')
         name = raw_fn.get("name")
         if not isinstance(name, str) or not name.strip():
             raise TypeError('Each tool function must have a non-empty string "name".')
-        handler = item.get("run") or raw_fn.get("run")
+        handler = item_map.get("run") or raw_fn.get("run")
         if not callable(handler):
             raise TypeError(f'Tool "{name}" must provide a callable "run" handler.')
         description = raw_fn.get("description")
-        parameters = raw_fn.get("parameters")
+        parameters = _as_str_mapping(raw_fn.get("parameters"))
         strict = bool(raw_fn.get("strict", False))
         runnable = RunnableTool(
             name=name,
             description=description if isinstance(description, str) else None,
-            parameters=dict(parameters) if isinstance(parameters, Mapping) else None,
+            parameters=dict(parameters) if parameters is not None else None,
             strict=strict,
             function=handler,
             model=None,
@@ -235,9 +252,9 @@ def _extract_tool_calls(message: ChatCompletionMessage) -> list[tuple[str, str, 
     out: list[tuple[str, str, str]] = []
     for item in raw_calls:
         call_id = item.get("id")
-        fn = item.get("function")
-        fn_name = fn.get("name") if isinstance(fn, Mapping) else None
-        raw_args = fn.get("arguments") if isinstance(fn, Mapping) else None
+        fn = _as_str_mapping(item.get("function"))
+        fn_name = fn.get("name") if fn is not None else None
+        raw_args = fn.get("arguments") if fn is not None else None
         out.append(
             (
                 call_id if isinstance(call_id, str) else "",
@@ -305,18 +322,15 @@ def run_chat_tools(
     totals = _UsageTotals()
 
     for iteration in range(1, bound + 1):
-        completion = cast(
-            "ChatCompletion",
-            completions_api.create(
-                extra_headers=extra_headers,
-                timeout=timeout,
-                max_retries=max_retries,
-                extra_body=extra_body,
-                messages=list(messages),
-                tools=wire_tools,
-                stream=False,
-                **base_params,
-            ),
+        completion = completions_api.create(
+            extra_headers=extra_headers,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_body=extra_body,
+            messages=list(messages),
+            tools=wire_tools,
+            stream=False,
+            **base_params,
         )
         completions.append(completion)
         if completion.devup is not None:
@@ -406,19 +420,16 @@ async def arun_chat_tools(
     totals = _UsageTotals()
 
     for iteration in range(1, bound + 1):
-        await anyio.lowlevel.checkpoint_if_cancelled()
-        completion = cast(
-            "ChatCompletion",
-            await completions_api.create(
-                extra_headers=extra_headers,
-                timeout=timeout,
-                max_retries=max_retries,
-                extra_body=extra_body,
-                messages=list(messages),
-                tools=wire_tools,
-                stream=False,
-                **base_params,
-            ),
+        await checkpoint_if_cancelled()
+        completion = await completions_api.create(
+            extra_headers=extra_headers,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_body=extra_body,
+            messages=list(messages),
+            tools=wire_tools,
+            stream=False,
+            **base_params,
         )
         completions.append(completion)
         if completion.devup is not None:
@@ -455,7 +466,7 @@ async def arun_chat_tools(
             )
 
         for call_id, fn_name, raw_args in tool_calls:
-            await anyio.lowlevel.checkpoint_if_cancelled()
+            await checkpoint_if_cancelled()
             tool = tool_map.get(fn_name)
             if tool is None or tool.function is None:
                 content = _serialize_tool_error(ValueError(f'Unknown tool "{fn_name}".'))
