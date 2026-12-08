@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DEVUP AI API
-  version: 1.7.0
+  version: 1.8.0
   description: >
     The DEVUP AI API provides one API with OpenAI-compatible
     interfaces for chat completions, embeddings, model listing, and selected
@@ -3337,8 +3337,12 @@ paths:
                       code: invalid_api_key
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /v1/me:
     get:
