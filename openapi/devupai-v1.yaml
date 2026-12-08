@@ -1,7 +1,7 @@
-openapi: 3.1.0
+openapi: 3.2.0
 info:
   title: DEVUP AI API
-  version: 1.8.0
+  version: 1.9.0
   description: >
     The DEVUP AI API provides one API with OpenAI-compatible
     interfaces for chat completions, embeddings, model listing, and selected
@@ -132,7 +132,7 @@ paths:
                   request_id: req_9fd8ddec5b2149539860a86dccba58cf
                 # Abridged: _devup also carries cost_dzd and balance_dzd.
             text/event-stream:
-              schema:
+              itemSchema:
                 description: >
                   Server-Sent Events stream. Each `data:` line carries one
                   `ChatCompletionChunk`. A stream may start before the first
@@ -587,8 +587,7 @@ paths:
                   total_tokens: 57
                 # Abridged: the response also carries the _devup billing metadata object.
             text/event-stream:
-              schema:
-                type: string
+              itemSchema:
                 description: >
                   Server-Sent Events stream of Responses events. Each event has an
                   `event:` line naming its type and a `data:` line with the JSON
@@ -613,6 +612,9 @@ paths:
                   stream ends. `response.failed` carries no `_devup`.
                   Other event types can appear (see `ResponsesStreamEvent`); skip
                   any type your client does not handle.
+                oneOf:
+                  - $ref: '#/components/schemas/ResponsesStreamEvent'
+                  - $ref: '#/components/schemas/ResponsesStreamErrorEvent'
               example: |
                 event: response.created
                 data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_01j8k9m0n1p2q3r4s5t6u7v8w9","object":"response","created_at":1700000000,"model":"deepseek-ai/DeepSeek-V4-Pro","status":"in_progress","output":[],"usage":null}}
@@ -826,7 +828,7 @@ paths:
                   input_tokens: 10
                   output_tokens: 8
             text/event-stream:
-              schema:
+              itemSchema:
                 description: >
                   Server-Sent Events stream. Each event has an `event:` line with the
                   event type and a `data:` line with one `MessagesStreamEvent` of the
