@@ -1,16 +1,18 @@
-"""Public text checks: the hashed word list, the single version literal, and synthetic model ids only.
+"""Public text checks: the word test, the single version literal, and synthetic model ids only.
 
 Twin of the Node SDK's ``tests/public-surface.test.ts`` (word test, version literal, model ids), adapted to Python:
-the word split also cuts snake_case names, and the list adds the third-party model companies and products, hashed so
-that this public file does not name them.
+the word split also cuts snake_case names, and the list adds the third-party model companies and products.
 
-The list and the word split live in ``scripts/public_words.py``, shared with ``scripts/check_wheel_contents.py``.
+The word split lives in ``scripts/public_words.py``, shared with ``scripts/check_wheel_contents.py``. The word list is
+not in this repository: it is the private file that ``DEVUP_PUBLIC_TERMS_FILE`` names. Without it the tests that need
+it fail in CI and are skipped locally.
 """
 
 from __future__ import annotations
 
 import ast
 import hashlib
+import json
 import re
 from collections.abc import Iterable
 from pathlib import Path
@@ -22,10 +24,17 @@ from public_words import (
     COMPANY_TERM_HASHES,
     FORBIDDEN_TERM_HASHES,
     NODE_TERM_HASHES,
+    SKIP_MESSAGE,
+    TERMS_AVAILABLE,
+    TERMS_ENV,
+    PublicTermsError,
     line_hits,
+    load_public_terms,
     term_hash,
     words,
 )
+
+needs_terms = pytest.mark.skipif(not TERMS_AVAILABLE, reason=SKIP_MESSAGE or "word list loaded")
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
@@ -100,6 +109,53 @@ def test_whole_word_matching_skips_longer_words_but_finds_snake_parts() -> None:
     assert "fixtureterm" in line_hits("README.md", "pre-fixtureterm-post", probe)
 
 
+def _terms_file(tmp_path: Path, data: object) -> str:
+    path = tmp_path / "terms.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return str(path)
+
+
+def test_the_word_list_is_read_from_the_private_file(tmp_path: Path) -> None:
+    hashes = [term_hash("fixtureterm")]
+    env = {TERMS_ENV: _terms_file(tmp_path, {"node": hashes, "architecture": [], "company": []})}
+    terms = load_public_terms(env)
+    assert terms.unavailable is None
+    assert terms.node == frozenset(hashes)
+    assert terms.architecture == frozenset() and terms.company == frozenset()
+
+
+def test_without_the_private_file_ci_fails_and_a_local_run_skips(tmp_path: Path) -> None:
+    for env in ({"CI": "true"}, {"CI": "1", TERMS_ENV: str(tmp_path / "missing.json")}):
+        with pytest.raises(PublicTermsError, match=TERMS_ENV):
+            load_public_terms(env)
+    local = load_public_terms({})
+    assert local.unavailable == f"{TERMS_ENV} is not set"
+    assert local.node == local.architecture == local.company == frozenset()
+    assert load_public_terms({"CI": "false"}).unavailable is not None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [[], {"node": ["x"], "architecture": [], "company": []}, {"node": [], "architecture": []}, "text"],
+)
+def test_a_malformed_private_file_fails_even_locally(tmp_path: Path, data: object) -> None:
+    with pytest.raises(PublicTermsError):
+        load_public_terms({TERMS_ENV: _terms_file(tmp_path, data)})
+
+
+def test_no_hash_list_is_stored_in_this_repository() -> None:
+    # The list lives only in the private file: a run of quoted 16-hex strings in scripts/ or tests/ is a regression.
+    run = re.compile(r"""(?:["'][0-9a-f]{16}["']\s*,\s*){4,}["'][0-9a-f]{16}["']""")
+    hits = [
+        _rel(path)
+        for folder in ("scripts", "tests")
+        for path in sorted((ROOT / folder).rglob("*.py"))
+        if run.search(path.read_text(encoding="utf-8"))
+    ]
+    assert hits == []
+
+
+@needs_terms
 def test_the_list_holds_node_s_entries_plus_the_company_entries() -> None:
     assert len(NODE_TERM_HASHES) == 13 + 26
     assert len(ARCHITECTURE_TERM_HASHES) == 14
@@ -114,6 +170,7 @@ def test_the_list_holds_node_s_entries_plus_the_company_entries() -> None:
 _SPEC_CITE = re.compile(r"openapi/devupai-v1\.yaml:(\d+)")
 
 
+@needs_terms
 @pytest.mark.parametrize("entry", ALLOWED_TEXT, ids=[f"{e[0]}@{(e[1] or ('*',))[0]}" for e in ALLOWED_TEXT])
 def test_each_exception_is_an_exact_spec_name_limited_to_its_files(
     entry: tuple[str, tuple[str, ...] | None, str],
@@ -155,6 +212,7 @@ def test_scope_is_not_empty() -> None:
 # --- the word test ---------------------------------------------------------------------------------------------
 
 
+@needs_terms
 def test_no_listed_word_in_src_readme_or_pyproject() -> None:
     hits: list[str] = []
     for path in public_files():

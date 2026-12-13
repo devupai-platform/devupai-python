@@ -18,6 +18,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Write the private public-text list
+        shell: bash
+        env:
+          DEVUP_PUBLIC_TERMS: ${{ secrets.DEVUP_PUBLIC_TERMS }}
+        run: |
+          printf '%s' "$DEVUP_PUBLIC_TERMS" > "$RUNNER_TEMP/public-terms.json"
+          echo "DEVUP_PUBLIC_TERMS_FILE=$RUNNER_TEMP/public-terms.json" >> "$GITHUB_ENV"
+
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

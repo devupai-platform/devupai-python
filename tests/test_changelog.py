@@ -183,6 +183,7 @@ def test_the_changelog_has_no_date() -> None:
     assert hits == []
 
 
+@pytest.mark.skipif(not public_words.TERMS_AVAILABLE, reason=public_words.SKIP_MESSAGE or "word list loaded")
 def test_the_changelog_names_no_listed_word() -> None:
     hits: list[str] = []
     for number, line in enumerate(_text().splitlines(), start=1):

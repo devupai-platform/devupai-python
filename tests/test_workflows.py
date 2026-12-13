@@ -4,6 +4,10 @@
 publishing right; the ``publish`` job alone has ``id-token: write``, runs in the ``pypi`` environment, and uploads
 with no stored secret. Every ``uses:`` names a full commit SHA with its tag in a comment, the pins of contract §8.
 
+One step reads one stored secret: "Write the private public-text list" writes ``secrets.DEVUP_PUBLIC_TERMS`` to a
+temp file for the word checks. It is compared whole, runs right after checkout, and never runs in ``publish``; any
+other secret reference fails.
+
 The Python matrix of ``ci.yml`` is covered by ``test_python_floor.py``; this file checks only that it is unchanged.
 The ``release-install`` job of ``ci.yml`` runs the release build's own commands on every push, so a hash or pin
 that no longer installs shows up before a tag is pushed.
@@ -49,6 +53,26 @@ _PINNED = re.compile(
 )
 _REF = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
 _SECRET_KEYS = {"password", "user", "api-token"}
+
+#: The only step that may read a stored secret. It writes the private public-text word list to a temp file and names
+#: that file in ``DEVUP_PUBLIC_TERMS_FILE``. Compared as a whole: a changed name, run line, shell, an extra ``env``
+#: entry or any other key fails.
+TERMS_STEP_NAME = "Write the private public-text list"
+TERMS_SECRET = "secrets.DEVUP_PUBLIC_TERMS"
+TERMS_STEP: dict[str, Any] = {
+    "name": TERMS_STEP_NAME,
+    "shell": "bash",
+    "env": {"DEVUP_PUBLIC_TERMS": "${{ " + TERMS_SECRET + " }}"},
+    "run": (
+        'printf \'%s\' "$DEVUP_PUBLIC_TERMS" > "$RUNNER_TEMP/public-terms.json"\n'
+        'echo "DEVUP_PUBLIC_TERMS_FILE=$RUNNER_TEMP/public-terms.json" >> "$GITHUB_ENV"\n'
+    ),
+}
+#: The jobs that run it, right after checkout: (workflow, job).
+TERMS_JOBS = [(CI, "test"), (CI, "lowest-dependencies"), (CI, "release-install"), (RELEASE, "build")]
+#: Expression context names are case-insensitive, so any spelling of ``secrets`` counts as a reference.
+_SECRETS_WORD = re.compile(r"\bsecrets\b", re.IGNORECASE)
+_TERMS_REF = re.compile(r"\bsecrets\.DEVUP_PUBLIC_TERMS\b")
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -205,15 +229,93 @@ def test_build_keeps_no_isolation() -> None:
 # --- both files: no stored secret, every action pinned --------------------------------------------------------
 
 
-@pytest.mark.parametrize("path", [RELEASE, CI], ids=["release", "ci"])
-def test_no_step_takes_a_password_token_or_secret(path: Path) -> None:
-    for name, job in _jobs(_load(path)).items():
+def _secret_problems(jobs: dict[str, Any], text: str, publish_job: str | None) -> list[str]:
+    """Every credential or secret a workflow takes other than the one allowed step; empty when there is none.
+
+    ``text`` is the raw workflow file: every reference to ``secrets`` in it, comments included, must be exactly
+    ``secrets.DEVUP_PUBLIC_TERMS`` and belong to an allowed step. ``publish_job`` names the job that may never run it.
+    """
+    problems: list[str] = []
+    allowed = 0
+    for name, job in jobs.items():
         for step in _steps(job):
             given = step.get("with") or {}
-            assert isinstance(given, dict)
-            assert not _SECRET_KEYS & set(given), f"{name}: {step}"
-            assert "secrets." not in json.dumps(step), f"{name}: {step}"
-    assert "secrets." not in path.read_text(encoding="utf-8")
+            if not isinstance(given, dict) or _SECRET_KEYS & set(given):
+                problems.append(f"{name}: a 'with' key takes a credential: {step}")
+            if not _SECRETS_WORD.search(json.dumps(step)):
+                continue
+            if step == TERMS_STEP and name != publish_job:
+                allowed += 1
+            else:
+                problems.append(f"{name}: step {step.get('name')!r} reads a secret")
+    references = len(_SECRETS_WORD.findall(text))
+    exact = len(_TERMS_REF.findall(text))
+    if not references == exact == allowed:
+        problems.append(f"{references} secret references, {exact} exact, {allowed} in the allowed step")
+    return problems
+
+
+@pytest.mark.parametrize(("path", "publish_job"), [(RELEASE, "publish"), (CI, None)], ids=["release", "ci"])
+def test_no_step_takes_a_password_token_or_secret(path: Path, publish_job: str | None) -> None:
+    assert _secret_problems(_jobs(_load(path)), path.read_text(encoding="utf-8"), publish_job) == []
+
+
+@pytest.mark.parametrize(("path", "job"), TERMS_JOBS, ids=[f"{path.stem}-{job}" for path, job in TERMS_JOBS])
+def test_the_word_list_step_runs_right_after_checkout(path: Path, job: str) -> None:
+    steps = _steps(_jobs(_load(path))[job])
+    checkout = _uses_index(steps, "actions/checkout")
+    assert [i for i, step in enumerate(steps) if step.get("name") == TERMS_STEP_NAME] == [checkout + 1]
+    assert steps[checkout + 1] == TERMS_STEP
+
+
+def test_the_publish_job_never_gets_the_word_list() -> None:
+    publish = json.dumps(_release_job("publish"))
+    assert TERMS_STEP_NAME not in publish
+    assert "DEVUP_PUBLIC_TERMS" not in publish
+    assert not _SECRETS_WORD.search(publish)
+
+
+def test_the_secret_check_passes_the_allowed_step_alone() -> None:
+    # The cases below differ from this one only by what each adds, so each fails for its own reason.
+    jobs = {"build": {"steps": [TERMS_STEP]}}
+    assert _secret_problems(jobs, json.dumps(jobs), "publish") == []
+
+
+_OTHER_SECRET = "${{ secrets.OTHER_TOKEN }}"
+_FAILING_JOBS: dict[str, dict[str, Any]] = {
+    "second-secret-in-another-step": {
+        "build": {"steps": [TERMS_STEP, {"name": "Upload", "run": "true", "env": {"TOKEN": _OTHER_SECRET}}]}
+    },
+    "second-secret-in-the-step": {
+        "build": {"steps": [{**TERMS_STEP, "env": {**TERMS_STEP["env"], "TOKEN": _OTHER_SECRET}}]}
+    },
+    "same-secret-other-step-name": {"build": {"steps": [{**TERMS_STEP, "name": "Write the list"}]}},
+    "same-secret-in-another-step": {
+        "build": {"steps": [TERMS_STEP, {"name": "Use it", "run": "true", "env": dict(TERMS_STEP["env"])}]}
+    },
+    "step-in-the-publish-job": {"publish": {"steps": [TERMS_STEP]}},
+    "changed-run-text": {"build": {"steps": [{**TERMS_STEP, "run": TERMS_STEP["run"] + "cat public-terms.json\n"}]}},
+    "every-secret-at-once": {
+        "build": {"steps": [TERMS_STEP, {"name": "Dump", "run": "true", "env": {"ALL": "${{ toJSON(secrets) }}"}}]}
+    },
+    "credential-with-key": {"build": {"steps": [TERMS_STEP, {"name": "Log in", "with": {"password": "x"}}]}},
+}
+
+
+@pytest.mark.parametrize("case", list(_FAILING_JOBS))
+def test_the_secret_check_fails(case: str) -> None:
+    jobs = _FAILING_JOBS[case]
+    assert _secret_problems(jobs, json.dumps(jobs), "publish")
+
+
+@pytest.mark.parametrize(
+    "extra",
+    ["\n# ${{ secrets.OTHER_TOKEN }}", "\n# " + TERMS_SECRET, "\n# SECRETS.DEVUP_PUBLIC_TERMS"],
+    ids=["other-secret-in-a-comment", "same-secret-in-a-comment", "other-spelling"],
+)
+def test_the_secret_check_fails_on_a_reference_outside_the_steps(extra: str) -> None:
+    jobs = {"build": {"steps": [TERMS_STEP]}}
+    assert _secret_problems(jobs, json.dumps(jobs) + extra, "publish")
 
 
 @pytest.mark.parametrize("path", [RELEASE, CI], ids=["release", "ci"])
@@ -327,6 +429,7 @@ def test_ci_release_install_runs_the_release_build_commands_in_order() -> None:
     # The same commands as the release build job, minus the tag check (CI runs on branches, not on a tag).
     release_runs = [run for run in _runs(_steps(_release_job("build"))) if "check_tag_version" not in run]
     assert release_runs == [
+        str(TERMS_STEP["run"]).strip(),
         RELEASE_INSTALL,
         "python -m build --no-isolation",
         "python -m twine check --strict dist/*",
@@ -337,11 +440,14 @@ def test_ci_release_install_runs_the_release_build_commands_in_order() -> None:
 
 def test_ci_release_install_has_the_release_build_keys_and_plain_steps() -> None:
     # No ``if``, ``continue-on-error`` or ``env`` (an index URL, say) on the job or a step: either would let the
-    # job pass without running the release install as the release build runs it.
+    # job pass without running the release install as the release build runs it. The one exception is the word-list
+    # step right after checkout, compared whole (its ``env`` holds only the list's secret).
     job = _ci_release_install_job()
     assert set(job) == set(_release_job("build")) == {"name", "runs-on", "timeout-minutes", "steps"}
-    for step in _steps(job):
-        assert set(step) <= {"name", "uses", "with", "run"}, step
+    steps = _steps(job)
+    checkout = _uses_index(steps, "actions/checkout")
+    assert [i for i, step in enumerate(steps) if not set(step) <= {"name", "uses", "with", "run"}] == [checkout + 1]
+    assert steps[checkout + 1] == TERMS_STEP
 
 
 def test_ci_release_install_has_no_extra_permission() -> None:

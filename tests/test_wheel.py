@@ -4,7 +4,8 @@ Twin of the Node SDK's ``npm pack --dry-run`` content check. Each rule is tested
 a temporary folder, then once on the real wheel and sdist built from this checkout.
 
 The word probe never spells a listed word: it takes one from an ``ALLOWED_TEXT`` entry of ``public_words`` and checks
-its hash against the list, so this file names no listed word in plain text.
+its hash against the list, so this file names no listed word in plain text. The list is the private file that
+``DEVUP_PUBLIC_TERMS_FILE`` names: without it the probe tests are skipped locally (CI fails without it).
 """
 
 from __future__ import annotations
@@ -149,6 +150,8 @@ def run_check(folder: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, st
 
 def probe() -> tuple[str, str]:
     """``(allowed text, listed word)`` from the ``ALLOWED_TEXT`` entry limited to ``PROBE_SRC_PATH``."""
+    if not public_words.TERMS_AVAILABLE:
+        pytest.skip(public_words.SKIP_MESSAGE)
     for text, files, _why in public_words.ALLOWED_TEXT:
         if files and PROBE_SRC_PATH in files:
             listed = [word for word in public_words.words(text) if public_words.term_hash(word) in BLOCKED]

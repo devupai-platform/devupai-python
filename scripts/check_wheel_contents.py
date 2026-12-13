@@ -13,7 +13,8 @@ The folder must hold exactly one ``.whl`` and one ``.tar.gz``. The checks, one o
      and ``devupai-<v>/src/devupai/**/*.py`` plus ``devupai-<v>/src/devupai/py.typed``;
 2. neither archive has a member under ``openapi/``, ``tests/`` or ``scripts/``;
 3. the hashed word test of ``public_words`` passes over every text member of both archives, ``METADATA`` included
-   (every member as stored, so an earlier copy of a duplicate name is read too);
+   (every member as stored, so an earlier copy of a duplicate name is read too); the word list comes from the private
+   file ``DEVUP_PUBLIC_TERMS_FILE`` names: without it the check fails in CI and is reported as skipped locally;
 4. the size budget: the wheel unpacked, the wheel file, the wheel file count and the sdist file.
 
 Members are read in memory; nothing is extracted. Exit codes: 0 every check passes, 1 a check fails (each problem is
@@ -239,6 +240,9 @@ def _word_hits(archive: str, entries: list[tuple[str, bytes]]) -> Iterable[str]:
 
 
 def check_words(wheel: Archive, sdist: Archive) -> Result:
+    if not public_words.TERMS_AVAILABLE:
+        # Local run without the private word list (in CI, importing public_words already failed).
+        return Result(f"hashed word test over the wheel, the sdist and METADATA: {public_words.SKIP_MESSAGE}")
     result = Result("hashed word test over the wheel, the sdist and METADATA")
     result.problems.extend(_word_hits("wheel", wheel.entries))
     result.problems.extend(_word_hits("sdist", sdist.entries))

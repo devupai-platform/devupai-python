@@ -30,7 +30,7 @@ from typing import Any
 import httpx
 import pytest
 from helpers.mock_transport import MODEL_A, REQ_ID, TEST_KEY, RecordedRequest
-from public_words import line_hits
+from public_words import SKIP_MESSAGE, TERMS_AVAILABLE, line_hits
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "examples"
@@ -536,6 +536,7 @@ def test_examples_folder_is_not_empty() -> None:
     assert {f"{name}.py" for name in CASES} <= names
 
 
+@pytest.mark.skipif(not TERMS_AVAILABLE, reason=SKIP_MESSAGE or "word list loaded")
 def test_no_listed_word_in_examples() -> None:
     hits: list[str] = []
     files = _example_files()

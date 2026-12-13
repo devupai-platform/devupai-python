@@ -1,8 +1,12 @@
-"""The hashed word list of public text, shared by ``tests/test_public_surface.py`` and ``check_wheel_contents.py``.
+"""The word check of public text, shared by ``tests/test_public_surface.py`` and ``check_wheel_contents.py``.
 
-Twin of the Node SDK's ``tests/public-surface.test.ts`` word list, adapted to Python: the word split also cuts
-snake_case names, and the list adds the third-party model companies and products, hashed so that this public file
-does not name them.
+Twin of the Node SDK's ``tests/public-surface.test.ts`` word check, adapted to Python: the word split also cuts
+snake_case names.
+
+The word list is not part of this repository. It is read from the private file that the ``DEVUP_PUBLIC_TERMS_FILE``
+environment variable names (a CI secret): JSON with the lists ``node``, ``architecture`` and ``company``, each made
+of the first 16 hex chars of sha256 of a lower-cased term. Without that file the check fails in CI (``CI`` set) and
+is skipped locally, with a message that says so.
 
 File names in ``ALLOWED_TEXT`` are repository paths (``src/devupai/...``). A checker that reads an archive maps each
 member to that form first.
@@ -13,140 +17,81 @@ Standard library only.
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import cast
 
-#: Node's list (``tests/public-surface.test.ts``), copied verbatim: 13 wording-rule entries + 26 review-list entries.
-NODE_TERM_HASHES = frozenset(
-    {
-        # Wording rules of the SDK documentation and the error codes that are not public.
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        # The review word list, with inflections.
-        # Keeping stored copies of responses: 4 forms.
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        # Setting funds aside before a request: 4 forms.
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        # Finalizing a charge: 5 forms (incl. the noun).
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        # Choosing where a request goes: 4 more forms.
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        # Conditional code paths: 3 forms.
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        # The service behind a model: 2 forms.
-        "removed-hash",
-        "removed-hash",
-        # Forwarding: 4 forms.
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-    }
-)
+#: The environment variable that names the private word-list file.
+TERMS_ENV = "DEVUP_PUBLIC_TERMS_FILE"
+_HASH = re.compile(r"[0-9a-f]{16}")
 
-#: Architecture words: 14 entries. Every one is already in Node's list, so they add nothing to the set size.
-ARCHITECTURE_TERM_HASHES = frozenset(
-    {
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-    }
-)
 
-#: Third-party model companies and products: 50 entries (owner decision: hashed, no plain names in the repository).
-COMPANY_TERM_HASHES = frozenset(
-    {
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-        "removed-hash",
-    }
-)
+class PublicTermsError(RuntimeError):
+    """The private word-list file is missing in CI, or present but malformed."""
 
+
+@dataclass(frozen=True)
+class PublicTerms:
+    """The loaded word list. ``unavailable`` says why the lists are empty (local run without the file)."""
+
+    node: frozenset[str]
+    architecture: frozenset[str]
+    company: frozenset[str]
+    unavailable: str | None = None
+
+
+def _in_ci(environ: Mapping[str, str]) -> bool:
+    return environ.get("CI", "").strip().lower() not in ("", "0", "false", "no")
+
+
+def _hashes(data: object, key: str, path: str) -> frozenset[str]:
+    values: object = cast("dict[str, object]", data).get(key) if isinstance(data, dict) else None
+    items: list[object] = list(cast("list[object]", values)) if isinstance(values, list) else []
+    hashes = [v for v in items if isinstance(v, str) and _HASH.fullmatch(v)]
+    if not isinstance(values, list) or len(hashes) != len(items):
+        raise PublicTermsError(f"{path}: '{key}' must be a list of 16 lower-case hex chars")
+    return frozenset(hashes)
+
+
+def load_public_terms(environ: Mapping[str, str] = os.environ) -> PublicTerms:
+    """Read the private word list. Fails closed in CI; returns empty lists with a reason locally."""
+    path = environ.get(TERMS_ENV, "").strip()
+    if path and Path(path).is_file():
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise PublicTermsError(f"{TERMS_ENV}: the file cannot be read as JSON ({type(exc).__name__})") from exc
+        return PublicTerms(
+            node=_hashes(data, "node", TERMS_ENV),
+            architecture=_hashes(data, "architecture", TERMS_ENV),
+            company=_hashes(data, "company", TERMS_ENV),
+        )
+    reason = f"{TERMS_ENV} is not set" if not path else f"{TERMS_ENV} names no readable file"
+    if _in_ci(environ):
+        raise PublicTermsError(f"{reason}: the public-text word check needs the private word list in CI")
+    return PublicTerms(frozenset(), frozenset(), frozenset(), unavailable=reason)
+
+
+_TERMS = load_public_terms()
+
+#: Node's list (13 wording-rule entries + 26 review-list entries).
+NODE_TERM_HASHES = _TERMS.node
+#: Architecture words (14 entries, all already in Node's list).
+ARCHITECTURE_TERM_HASHES = _TERMS.architecture
+#: Third-party model companies and products (50 entries).
+COMPANY_TERM_HASHES = _TERMS.company
 #: sha256 (first 16 hex chars) of lower-cased terms that must not appear in public text.
 FORBIDDEN_TERM_HASHES = NODE_TERM_HASHES | ARCHITECTURE_TERM_HASHES | COMPANY_TERM_HASHES
+#: True when the private word list was loaded.
+TERMS_AVAILABLE = _TERMS.unavailable is None
+#: Why the word check is skipped locally (empty when it runs).
+SKIP_MESSAGE = (
+    "" if TERMS_AVAILABLE else f"public-text word check skipped locally: {_TERMS.unavailable} (CI fails without it)"
+)
 
 #: A legitimate use of a listed word: ``(text, files or None for everywhere, why)``. The text is removed from a line
 #: before its words are checked. Only exact field names (and enum values) copied from the vendored spec are allowed
