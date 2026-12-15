@@ -100,42 +100,42 @@ ALLOWED_TEXT: list[tuple[str, tuple[str, ...] | None, str]] = [
     (
         "cached:",
         ("src/devupai/types/models.py",),
-        "ModelPricing field name, spec openapi/devupai-v1.yaml:7482",
+        "ModelPricing field name, spec openapi/devupai-v1.yaml:7502",
     ),
     (
         "cached_tokens:",
         ("src/devupai/types/shared.py",),
-        "TokenUsage.prompt_tokens_details field name, spec openapi/devupai-v1.yaml:4811",
+        "TokenUsage.prompt_tokens_details field name, spec openapi/devupai-v1.yaml:4814",
     ),
     (
         "cached_tokens:",
         ("src/devupai/types/responses.py",),
-        "ResponsesResponse usage input_tokens_details field name, spec openapi/devupai-v1.yaml:5298",
+        "ResponsesResponse usage input_tokens_details field name, spec openapi/devupai-v1.yaml:5301",
     ),
     (
         "settlement:",
         ("src/devupai/types/webhooks.py",),
-        "webhook payload field name, spec openapi/devupai-v1.yaml:3677 (also :3720)",
+        "webhook payload field name, spec openapi/devupai-v1.yaml:3680 (also :3723)",
     ),
     (
         '"settled"',
         ("src/devupai/types/webhooks.py",),
-        "enum value of that webhook field, spec openapi/devupai-v1.yaml:3679",
+        "enum value of that webhook field, spec openapi/devupai-v1.yaml:3682",
     ),
     (
         "prompt_cache_key:",
         ("src/devupai/types/chat.py", "src/devupai/types/responses.py"),
-        "ChatCompletionRequest and ResponsesRequest field name, spec openapi/devupai-v1.yaml:4506 (also :5183)",
+        "ChatCompletionRequest and ResponsesRequest field name, spec openapi/devupai-v1.yaml:4509 (also :5186)",
     ),
     (
         "prompt_cache_options:",
         ("src/devupai/types/chat.py",),
-        "ChatCompletionRequest field name, spec openapi/devupai-v1.yaml:4514",
+        "ChatCompletionRequest field name, spec openapi/devupai-v1.yaml:4517",
     ),
     (
         '"cache_retention_unsupported"',
         ("src/devupai/_codes.py",),
-        "public API error code, spec openapi/devupai-v1.yaml:199",
+        "public API error code, spec openapi/devupai-v1.yaml:202",
     ),
 ]
 
