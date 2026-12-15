@@ -9,6 +9,7 @@ from devupai.types.video import VideoParams
 __all__ = [
     "ModelListResponse",
     "ModelObject",
+    "ModelObjectLifecycle",
     "ModelObjectReasoning",
     "ModelObjectSupports",
     "ModelObjectToolCalls",
@@ -69,6 +70,16 @@ class ModelObjectReasoning(DevupModel):
     """The reasoning levels the model takes with ``parameter``, from least to most reasoning."""
 
 
+class ModelObjectLifecycle(DevupModel):
+    """The retirement schedule of a model. Present only when the model is scheduled for retirement."""
+
+    status: Literal["deprecated"] | str
+    """The scheduled retirement status. New values can be added."""
+    sunset_at: str
+    """When the model is retired, as an ISO 8601 UTC timestamp. From then on the model is no longer listed and
+    requests to it return HTTP 410 ``model_retired``."""
+
+
 class ModelObject(DevupModel):
     """One model of the catalog. On models that list image options, ``image_params`` gives them."""
 
@@ -92,6 +103,8 @@ class ModelObject(DevupModel):
     """The largest output length the model accepts."""
     is_replaced: bool
     """Whether a newer version replaces the model."""
+    lifecycle: ModelObjectLifecycle | None = None
+    """The retirement schedule, or ``None`` when the model is not scheduled for retirement."""
     pricing: ModelPricing
     capabilities: list[str] | None = None
     supports: ModelObjectSupports

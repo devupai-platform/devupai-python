@@ -82,6 +82,7 @@ from .images import (
 from .models import (
     ModelListResponse,
     ModelObject,
+    ModelObjectLifecycle,
     ModelObjectReasoning,
     ModelObjectSupports,
     ModelObjectToolCalls,
@@ -295,6 +296,7 @@ __all__ = [
     # models
     "ModelListResponse",
     "ModelObject",
+    "ModelObjectLifecycle",
     "ModelObjectReasoning",
     "ModelObjectSupports",
     "ModelObjectToolCalls",

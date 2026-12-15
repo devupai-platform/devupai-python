@@ -357,7 +357,8 @@ def test_the_34_response_models_are_listed() -> None:
 def test_the_case_lists_reach_the_known_fields() -> None:
     nested = {(name, path) for name, _, path in NESTED_CASES}
     assert ("ChatCompletion", ("choices", 0, "message")) in nested
-    assert ("ModelObject", ("pricing",)) in nested
+    # The first nested object of the spec's ModelObject: ``lifecycle`` (1.1.2) comes before ``pricing``.
+    assert ("ModelObject", ("lifecycle",)) in nested
     enums = {(name, path) for name, _, path in ENUM_CASES}
     assert ("ChatCompletion", ("choices", 0, "finish_reason")) in enums
     assert ("ModelObject", ("reasoning", "mode")) in enums

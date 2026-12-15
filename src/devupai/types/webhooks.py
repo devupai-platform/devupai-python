@@ -28,7 +28,7 @@ class WebhookSuccessPayload(DevupModel):
     status: Literal["succeeded"] | str
     usage: WebhookUsage
     cost_dzd: float
-    """The final cost of the request, in DZD."""
+    """The final cost of the request, in DZD, to 6 decimals."""
     settlement: Literal["settled"] | str
     """The status of the charge."""
     results: list[dict[str, object]]
@@ -51,7 +51,7 @@ class WebhookErrorPayload(DevupModel):
     usage: WebhookUsage
     """Token counts of the request (zero when it ended with an error)."""
     cost_dzd: float | None
-    """The cost of the request, in DZD (``None`` when it ended with an error)."""
+    """The cost of the request, in DZD, to 6 decimals (``None`` when it ended with an error)."""
     settlement: Literal["failed"] | str
     """The status of the charge."""
     error: WebhookErrorDetails

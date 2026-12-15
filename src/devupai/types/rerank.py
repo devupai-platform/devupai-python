@@ -27,6 +27,7 @@ class RerankCreateResponseResult(DevupModel):
     index: int
     """The position of the document in the request."""
     relevance_score: float
+    """The relevance score of the document, as the model gives it, not rounded."""
     document: str | None = None
     """The document text, when ``return_documents`` is true."""
 

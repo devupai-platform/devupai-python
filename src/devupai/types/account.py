@@ -16,7 +16,7 @@ class BalanceResponse(DevupModel):
     """The response of ``GET /v1/user/balance``."""
 
     balance_dzd: float
-    """The account balance, in Algerian dinars (DZD)."""
+    """The account balance, in Algerian dinars (DZD), to 6 decimals."""
 
 
 class AccountAvatar(DevupModel):

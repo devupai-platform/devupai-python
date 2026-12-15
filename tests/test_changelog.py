@@ -25,18 +25,20 @@ PYPROJECT = ROOT / "pyproject.toml"
 #: The GitHub release body of each version, kept with the release reports next to this repository. A standalone
 #: checkout of the SDK does not have them.
 _REPORTS = ROOT.parent / ".agent-prompts" / "reports"
-RELEASE_NOTES = _REPORTS / "CHAT-ATOMIC-1" / "release-notes-1.1.1.md"
+RELEASE_NOTES = _REPORTS / "PUBLIC-6DP" / "release-notes-1.1.2.md"
 PUBLISHED_NOTES = {
+    "1.1.1": _REPORTS / "CHAT-ATOMIC-1" / "release-notes-1.1.1.md",
     "1.1.0": _REPORTS / "CHAT-ATOMIC-1" / "release-notes-1.1.0.md",
     "1.0.1": _REPORTS / "SDK-RETRY-HINT-1" / "release-notes-1.0.1.md",
     "1.0.0": _REPORTS / "PYSDK-1" / "p4" / "release-notes-1.0.0.md",
 }
 
-RELEASE = "1.1.1"
-PREVIOUS = "1.1.0"
+RELEASE = "1.1.2"
+PREVIOUS = "1.1.1"
 
 #: sha256 of each published entry body. A released entry never changes.
 PUBLISHED_BODY_SHA256 = {
+    "1.1.1": "e75f608cecb9ec586f11f98433635611d9d78c5e09a06aa953f42a8aa45b5a4d",
     "1.1.0": "fa8c4ea2077c9828e22c5b3d7b718eae8d159e3ff97f49395db23e75b868b465",
     "1.0.1": "6feb7fe53febbb498612305cd639277336866356c789d4821c5e7a84db2021b0",
     "1.0.0": "aef59d26ac3f7f95854e4d991df89c960e219df3a7fd67a3db8ebb624e13a439",

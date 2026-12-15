@@ -2,6 +2,26 @@
 
 All notable changes to the `devupai` Python package are documented in this file.
 
+## [1.1.2]
+
+No breaking changes. Model objects now include the retirement schedule the
+API returns. Upgrade with `pip install --upgrade devupai`.
+
+### Added
+
+- `ModelObject.lifecycle` on `client.models.list()` and
+  `client.models.retrieve()`: a `ModelObjectLifecycle` with `status` and
+  `sunset_at`, present only when the model is scheduled for retirement, and
+  `None` otherwise. From `sunset_at` on, the model is no longer listed and
+  requests to it return HTTP 410 `model_retired`. `ModelObjectLifecycle` is a
+  public export of `devupai.types`.
+
+### Docs
+
+- Money figures in DZD (`cost_dzd`, `balance_dzd` and the others) are
+  described as given to 6 decimals, and rerank `relevance_score` as returned
+  as the model gives it.
+
 ## [1.1.1]
 
 No breaking changes. Type hints of the 1.1.0 helpers (`parse`, `stream`,

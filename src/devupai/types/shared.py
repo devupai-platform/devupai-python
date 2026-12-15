@@ -32,9 +32,9 @@ class DevUpBilling(DevupModel):
     """Billing details of a request (``_devup``)."""
 
     cost_dzd: float | None = None
-    """What the request cost, in DZD."""
+    """What the request cost, in DZD, to 6 decimals."""
     balance_dzd: float | None = None
-    """The account balance after the request, in DZD."""
+    """The account balance after the request, in DZD, to 6 decimals."""
     request_id: str | None = None
     """The request identifier (``req_`` followed by 32 hex characters)."""
     warnings: list[str] | None = None
@@ -49,9 +49,9 @@ class DevUpStreamBilling(DevupModel):
     """Billing and timing metadata at the end of a billed stream (``_devup``)."""
 
     cost_dzd: float | None
-    """What the request cost in DZD, or ``None`` when not yet known at stream end."""
+    """What the request cost in DZD, to 6 decimals, or ``None`` when not yet known at stream end."""
     balance_dzd: float | None
-    """Account balance in DZD after the request, or ``None`` when ``cost_dzd`` is ``None``."""
+    """Account balance in DZD after the request, to 6 decimals, or ``None`` when ``cost_dzd`` is ``None``."""
     request_id: str
     """Equal to the ``x-request-id`` response header."""
     warnings: list[str] | None = None
