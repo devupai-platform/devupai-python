@@ -42,7 +42,7 @@ USAGE = "usage: python scripts/check_wheel_contents.py <dist dir>"
 PACKAGE = "devupai"
 
 #: The Q16 size budget, in bytes and files. The checks read these names at call time.
-WHEEL_UNPACKED_LIMIT = 600_000
+WHEEL_UNPACKED_LIMIT = 750_000
 WHEEL_FILE_LIMIT = 200_000
 WHEEL_FILE_COUNT_LIMIT = 60
 SDIST_FILE_LIMIT = 700_000

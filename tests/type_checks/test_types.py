@@ -35,6 +35,23 @@ from devupai.types import (
     ChatCompletion,
     ChatCompletionChunk,
     ChatCompletionTokenCountResponse,
+    ComputeChargeList,
+    ComputeCpuTypeList,
+    ComputeCreatedInstance,
+    ComputeGpuTypeList,
+    ComputeInstance,
+    ComputeInstanceCredential,
+    ComputeInstanceList,
+    ComputeInstanceQuote,
+    ComputeLimits,
+    ComputeLoadSeries,
+    ComputeRegionList,
+    ComputeTemplateList,
+    ComputeUsageTotals,
+    ComputeVolume,
+    ComputeVolumeDeleted,
+    ComputeVolumeList,
+    ComputeVolumeQuote,
     EmbeddingCreateResponse,
     HealthResponse,
     ImageGenerateResponse,
@@ -634,7 +651,93 @@ async def _check_async_v11(client: AsyncDevupAI) -> None:
     )
 
 
+INSTANCE_ID = "gpu_fixture0001"
+VOLUME_ID = "vol_fixture0001"
+
+
+def _check_sync_compute(client: DevupAI) -> None:
+    compute = client.compute
+    assert_type(compute.gpu_types.list(), ComputeGpuTypeList)
+    assert_type(compute.cpu_types.list(include="unavailable"), ComputeCpuTypeList)
+    assert_type(compute.regions.list(), ComputeRegionList)
+    assert_type(compute.templates.list(type="gpu", gpu_type="fixture-gpu"), ComputeTemplateList)
+    assert_type(
+        compute.quotes.create(type="gpu", gpu_type="fixture-gpu", container_disk_gb=1), ComputeInstanceQuote
+    )
+    assert_type(
+        compute.quotes.create(type="cpu", cpu_type="fixture-cpu", vcpu_count=1, container_disk_gb=1),
+        ComputeInstanceQuote,
+    )
+    assert_type(compute.quotes.create(type="volume", size_gb=1), ComputeVolumeQuote)
+    assert_type(compute.limits.retrieve(), ComputeLimits)
+    assert_type(compute.usage.retrieve(granularity="day", type="all"), ComputeUsageTotals)
+    assert_type(
+        compute.instances.create(type="gpu", gpu_type="fixture-gpu", template="fixture-template"),
+        ComputeCreatedInstance,
+    )
+    assert_type(
+        compute.instances.create(type="cpu", cpu_type="fixture-cpu", vcpu_count=1, idempotency_key="fixture-key"),
+        ComputeCreatedInstance,
+    )
+    assert_type(compute.instances.list(limit=1, status="running"), ComputeInstanceList)
+    assert_type(compute.instances.retrieve(INSTANCE_ID), ComputeInstance)
+    assert_type(compute.instances.stop(INSTANCE_ID), ComputeInstance)
+    assert_type(compute.instances.start(INSTANCE_ID), ComputeInstance)
+    assert_type(compute.instances.delete(INSTANCE_ID), ComputeInstance)
+    assert_type(compute.instances.credentials.retrieve(INSTANCE_ID), ComputeInstanceCredential)
+    assert_type(compute.instances.charges.list(INSTANCE_ID, limit=1), ComputeChargeList)
+    assert_type(compute.instances.load.retrieve(INSTANCE_ID, resolution="auto"), ComputeLoadSeries)
+    assert_type(compute.volumes.create(name="fixture-volume", size_gb=1, region="dc_fixture"), ComputeVolume)
+    assert_type(compute.volumes.list(after=VOLUME_ID), ComputeVolumeList)
+    assert_type(compute.volumes.retrieve(VOLUME_ID), ComputeVolume)
+    assert_type(compute.volumes.delete(VOLUME_ID), ComputeVolumeDeleted)
+    created = compute.instances.with_response.create(type="gpu", gpu_type="fixture-gpu", template="fixture-template")
+    assert_type(created, APIResponse[ComputeCreatedInstance])
+    assert_type(created.idempotency_key, str | None)
+    assert_type(created.idempotent_replayed, bool)
+    assert_type(compute.quotes.with_response.create(type="volume", size_gb=1), APIResponse[ComputeVolumeQuote])
+    assert_type(compute.volumes.with_response.delete(VOLUME_ID), APIResponse[ComputeVolumeDeleted])
+    assert_type(compute.instances.charges.with_response.list(INSTANCE_ID), APIResponse[ComputeChargeList])
+
+
+async def _check_async_compute(client: AsyncDevupAI) -> None:
+    compute = client.compute
+    assert_type(await compute.gpu_types.list(), ComputeGpuTypeList)
+    assert_type(await compute.cpu_types.list(), ComputeCpuTypeList)
+    assert_type(await compute.regions.list(), ComputeRegionList)
+    assert_type(await compute.templates.list(), ComputeTemplateList)
+    assert_type(
+        await compute.quotes.create(type="gpu", gpu_type="fixture-gpu", container_disk_gb=1), ComputeInstanceQuote
+    )
+    assert_type(await compute.quotes.create(type="volume", size_gb=1), ComputeVolumeQuote)
+    assert_type(await compute.limits.retrieve(), ComputeLimits)
+    assert_type(await compute.usage.retrieve(), ComputeUsageTotals)
+    assert_type(
+        await compute.instances.create(type="gpu", gpu_type="fixture-gpu", template="fixture-template"),
+        ComputeCreatedInstance,
+    )
+    assert_type(await compute.instances.list(), ComputeInstanceList)
+    assert_type(await compute.instances.retrieve(INSTANCE_ID), ComputeInstance)
+    assert_type(await compute.instances.stop(INSTANCE_ID), ComputeInstance)
+    assert_type(await compute.instances.start(INSTANCE_ID), ComputeInstance)
+    assert_type(await compute.instances.delete(INSTANCE_ID), ComputeInstance)
+    assert_type(await compute.instances.credentials.retrieve(INSTANCE_ID), ComputeInstanceCredential)
+    assert_type(await compute.instances.charges.list(INSTANCE_ID), ComputeChargeList)
+    assert_type(await compute.instances.load.retrieve(INSTANCE_ID), ComputeLoadSeries)
+    assert_type(await compute.volumes.create(name="fixture-volume", size_gb=1, region="dc_fixture"), ComputeVolume)
+    assert_type(await compute.volumes.list(), ComputeVolumeList)
+    assert_type(await compute.volumes.retrieve(VOLUME_ID), ComputeVolume)
+    assert_type(await compute.volumes.delete(VOLUME_ID), ComputeVolumeDeleted)
+    assert_type(
+        await compute.instances.with_response.create(type="cpu", cpu_type="fixture-cpu", vcpu_count=1),
+        APIResponse[ComputeCreatedInstance],
+    )
+    assert_type(await compute.instances.load.with_response.retrieve(INSTANCE_ID), APIResponse[ComputeLoadSeries])
+
+
 def test_typing_module_imports() -> None:
+    assert callable(_check_sync_compute)
+    assert inspect.iscoroutinefunction(_check_async_compute)
     assert callable(_check_sync)
     assert inspect.iscoroutinefunction(_check_async)
     assert callable(_check_sync_p3)

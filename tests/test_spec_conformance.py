@@ -1,8 +1,9 @@
 """Spec conformance: every in-scope shape of the vendored spec against the Python types in ``devupai.types``.
 
-The 54 shapes are the 50 component schemas (all components minus the 6 Messages-only ones) and the 4 webhook payload
-shapes. For each shape and each Python name it maps to (contract table §2.3), per property (``$ref`` followed,
-``allOf`` merged), the tests compare:
+The 112 shapes are the 108 component schemas (all components minus the 6 Messages-only ones; 47 of them compute) and
+the 4 webhook payload shapes. A compute id is a ``str`` alias used on both sides; a response enum alias is
+``Literal[...] | str`` and is compared with its component's enum by its own test. For each shape and each Python
+name it maps to (contract table §2.3), per property (``$ref`` followed, ``allOf`` merged), the tests compare:
 
 - the property names (model: the field alias when set, else the field name; TypedDict: the keys);
 - the required set (TypedDict ``__required_keys__``; model ``model_fields[n].is_required()``);
@@ -66,10 +67,23 @@ TD_UNION = "typeddict-union"
 MODEL_UNION = "model-union"
 LITERAL = "literal"
 STR = "str"
+#: A ``str`` alias used on both sides (the compute ids).
+SCALAR = "scalar"
+#: A response enum alias: ``Literal[...] | str``.
+OPEN_LITERAL = "open-literal"
 
 PARAM = "param"
 RESPONSE = "response"
-SIDE = {TD: PARAM, TD_UNION: PARAM, STR: PARAM, MODEL: RESPONSE, MODEL_UNION: RESPONSE, LITERAL: PARAM}
+SIDE = {
+    TD: PARAM,
+    TD_UNION: PARAM,
+    STR: PARAM,
+    MODEL: RESPONSE,
+    MODEL_UNION: RESPONSE,
+    LITERAL: PARAM,
+    SCALAR: PARAM,
+    OPEN_LITERAL: RESPONSE,
+}
 
 #: Contract §2.3, fixed: (spec schema name or webhook shape id, ((Python name, kind), ...)).
 MAPPING: list[tuple[str, tuple[tuple[str, str], ...]]] = [
@@ -134,6 +148,54 @@ MAPPING: list[tuple[str, tuple[tuple[str, str], ...]]] = [
     ("AccountProfile", (("AccountProfile", MODEL),)),
     ("AccountAvatar", (("AccountAvatar", MODEL),)),
     ("HealthResponse", (("HealthResponse", MODEL),)),
+    # Compute (1.2.0): 47 components.
+    ("ComputeInstanceId", (("ComputeInstanceId", SCALAR),)),
+    ("ComputeVolumeId", (("ComputeVolumeId", SCALAR),)),
+    ("ComputeChargeId", (("ComputeChargeId", SCALAR),)),
+    ("ComputeRegionId", (("ComputeRegionId", SCALAR),)),
+    ("ComputeTypeId", (("ComputeTypeId", SCALAR),)),
+    ("ComputeInstanceName", (("ComputeInstanceName", STR),)),
+    ("ComputeAvailability", (("ComputeAvailability", OPEN_LITERAL),)),
+    ("ComputeInstanceStatus", (("ComputeInstanceStatus", OPEN_LITERAL),)),
+    ("ComputeInstanceStatusFilter", (("ComputeInstanceStatusFilter", LITERAL),)),
+    ("ComputeListBase", (("ComputeListBase", MODEL),)),
+    ("ComputeGpuType", (("ComputeGpuType", MODEL),)),
+    ("ComputeGpuTypeList", (("ComputeGpuTypeList", MODEL),)),
+    ("ComputeCpuSize", (("ComputeCpuSize", MODEL),)),
+    ("ComputeCpuType", (("ComputeCpuType", MODEL),)),
+    ("ComputeCpuTypeList", (("ComputeCpuTypeList", MODEL),)),
+    ("ComputeRegion", (("ComputeRegion", MODEL),)),
+    ("ComputeRegionList", (("ComputeRegionList", MODEL),)),
+    ("ComputeTemplatePort", (("ComputeTemplatePort", MODEL),)),
+    ("ComputeTemplateInput", (("ComputeTemplateInput", MODEL_UNION),)),
+    ("ComputeTemplate", (("ComputeTemplate", MODEL),)),
+    ("ComputeTemplateList", (("ComputeTemplateList", MODEL),)),
+    ("ComputeQuoteRequest", (("ComputeQuoteParams", TD_UNION),)),
+    ("ComputeGpuQuoteRequest", (("ComputeGpuQuoteParams", TD),)),
+    ("ComputeCpuQuoteRequest", (("ComputeCpuQuoteParams", TD),)),
+    ("ComputeVolumeQuoteRequest", (("ComputeVolumeQuoteParams", TD),)),
+    ("ComputeQuote", (("ComputeQuote", MODEL_UNION),)),
+    ("ComputeInstanceQuote", (("ComputeInstanceQuote", MODEL),)),
+    ("ComputeVolumeQuote", (("ComputeVolumeQuote", MODEL),)),
+    ("ComputeLimits", (("ComputeLimits", MODEL),)),
+    ("ComputeUsageRange", (("ComputeUsageRange", MODEL),)),
+    ("ComputeUsageSums", (("ComputeUsageSums", MODEL),)),
+    ("ComputeUsageTotals", (("ComputeUsageTotals", MODEL),)),
+    ("ComputeInstance", (("ComputeInstance", MODEL),)),
+    ("ComputeInstanceList", (("ComputeInstanceList", MODEL),)),
+    ("ComputeCreatedInstance", (("ComputeCreatedInstance", MODEL),)),
+    ("ComputeInstanceCredential", (("ComputeInstanceCredential", MODEL),)),
+    ("ComputeInstanceCreateRequest", (("ComputeInstanceCreateParams", TD_UNION),)),
+    ("ComputeGpuInstanceCreateRequest", (("ComputeGpuInstanceCreateParams", TD),)),
+    ("ComputeCpuInstanceCreateRequest", (("ComputeCpuInstanceCreateParams", TD),)),
+    ("ComputeCharge", (("ComputeCharge", MODEL),)),
+    ("ComputeChargeList", (("ComputeChargeList", MODEL),)),
+    ("ComputeLoadValue", (("ComputeLoadValue", MODEL),)),
+    ("ComputeLoadSeries", (("ComputeLoadSeries", MODEL),)),
+    ("ComputeVolume", (("ComputeVolume", MODEL),)),
+    ("ComputeVolumeList", (("ComputeVolumeList", MODEL),)),
+    ("ComputeVolumeCreateRequest", (("ComputeVolumeCreateParams", TD),)),
+    ("ComputeVolumeDeleted", (("ComputeVolumeDeleted", MODEL),)),
     (WEBHOOK_SUCCESS, (("WebhookSuccessPayload", MODEL),)),
     (WEBHOOK_FAILURE, (("WebhookErrorPayload", MODEL),)),
     (WEBHOOK_USAGE, (("WebhookUsage", MODEL),)),
@@ -151,6 +213,18 @@ STRUCTURED_IDS = [f"{spec_id}->{name}" for spec_id, name, _ in STRUCTURED]
 MAPPED_NAME: dict[tuple[str, str], str] = {
     (spec_id, SIDE[kind]): name for spec_id, names in MAPPING if spec_id in COMPONENTS for name, kind in names
 }
+# A scalar alias (the compute ids) stands for its component on both sides.
+MAPPED_NAME.update(
+    {
+        (spec_id, side): name
+        for spec_id, names in MAPPING
+        for name, kind in names
+        if kind == SCALAR
+        for side in (PARAM, RESPONSE)
+    }
+)
+#: The enum aliases, compared with their component's enum values.
+ENUM_TARGETS = [t for t in TARGETS if t[2] in (LITERAL, OPEN_LITERAL)]
 
 
 # --------------------------------------------------------------------------------------------------- spec side
@@ -610,12 +684,14 @@ def report(problems: list[str]) -> str:
 # ------------------------------------------------------------------------------------------------------- tests
 
 
-def test_mapping_covers_the_65_in_scope_shapes() -> None:
-    assert len(MAPPING) == 65
+def test_mapping_covers_the_112_in_scope_shapes() -> None:
+    # 65 model shapes and 47 compute components (1.2.0).
+    assert len(MAPPING) == 65 + 47
     spec_ids = [spec_id for spec_id, _ in MAPPING]
-    assert len(set(spec_ids)) == 65, "a spec shape is listed twice"
+    assert len(set(spec_ids)) == 65 + 47, "a spec shape is listed twice"
     components = [s for s in spec_ids if s not in WEBHOOK_IDS]
-    assert len(components) == 61
+    assert len(components) == 61 + 47
+    assert len([s for s in components if s.startswith("Compute")]) == 47
     assert set(components) == set(COMPONENTS) - MESSAGES_ONLY
     assert MESSAGES_ONLY <= set(COMPONENTS)
     assert [s for s in spec_ids if s in WEBHOOK_IDS] == list(WEBHOOK_IDS)
@@ -645,6 +721,10 @@ def test_python_type_has_the_mapped_kind(spec_id: str, name: str, kind: str) -> 
         assert not any(is_class(m) and not wanted(m) for m in members), f"{spec_id}: {name} mixes params and models"
     elif kind == LITERAL:
         assert get_origin(unwrap(obj)) is Literal, f"{spec_id}: {name} must be a Literal alias"
+    elif kind == OPEN_LITERAL:
+        members = py_members(obj)
+        assert [get_origin(m) is Literal for m in members].count(True) == 1, f"{spec_id}: {name} needs one Literal"
+        assert str in members and len(members) == 2, f"{spec_id}: {name} must be Literal[...] | str"
     else:
         assert unwrap(obj) is str, f"{spec_id}: {name} must be an alias of str"
 
@@ -685,6 +765,34 @@ def test_required_sets_match(spec_id: str, name: str, kind: str) -> None:
     assert not problems, report(problems)
 
 
+def _ref_literals(schema: Any, side: str) -> set[tuple[str, object]]:
+    """The ``Literal`` values of the enum aliases this property references (``$ref`` members at this level)."""
+    found: set[tuple[str, object]] = set()
+    for name, _ in spec_members(schema):
+        mapped = MAPPED_NAME.get((name, side)) if name is not None else None
+        if mapped is not None:
+            literals, _ = py_enum_level(py_members(py_object(mapped)))
+            found |= literals
+    return found
+
+
+@pytest.mark.parametrize(("spec_id", "name", "kind"), ENUM_TARGETS, ids=[f"{s}->{n}" for s, n, _ in ENUM_TARGETS])
+def test_enum_aliases_are_the_exact_enum(spec_id: str, name: str, kind: str) -> None:
+    values, free_string = spec_enum_level(spec_schema(spec_id))
+    literals, open_kinds = py_enum_level(py_members(py_object(name)))
+    assert values, f"{spec_id} has no enum"
+    assert literals == values, f"{spec_id}: enum {values_text(values)} != Literal {values_text(literals)}"
+    if kind == LITERAL:
+        assert not open_kinds, f"{spec_id}: {name} must be the Literal exactly"
+    else:
+        assert open_kinds == {"string"} and not free_string, f"{spec_id}: {name} must be Literal[...] | str"
+
+
+def test_enum_targets_are_found() -> None:
+    names = {name for _, name, _ in ENUM_TARGETS}
+    assert {"ComputeAvailability", "ComputeInstanceStatus", "ComputeInstanceStatusFilter"} <= names
+
+
 @pytest.mark.parametrize(("spec_id", "name", "kind"), STRUCTURED, ids=STRUCTURED_IDS)
 def test_enum_values_match(spec_id: str, name: str, kind: str) -> None:
     problems: list[str] = []
@@ -692,6 +800,8 @@ def test_enum_values_match(spec_id: str, name: str, kind: str) -> None:
         for prop_name, prop, annotation in properties_of(pair):
             values, free_string = spec_enum_level(prop)
             literals, open_kinds = py_enum_level(py_members(annotation))
+            # The values of a referenced enum alias are checked against its own component (test below).
+            literals -= _ref_literals(prop, pair.side)
             label = where(pair, prop_name)
             if not values:
                 if literals:

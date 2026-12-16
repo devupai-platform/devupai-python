@@ -2,6 +2,40 @@
 
 All notable changes to the `devupai` Python package are documented in this file.
 
+## [1.2.0]
+
+No breaking changes. Adds `client.compute` for DEVUP Compute (GPU and CPU
+instances, network volumes, the catalog, quotes, limits, and usage) on both
+`DevupAI` and `AsyncDevupAI`, with its own compute API key. Clients without a
+compute API key work as before. Upgrade with `pip install --upgrade devupai`.
+
+### Added
+
+- `client.compute` with 20 methods: `gpu_types.list()`, `cpu_types.list()`,
+  `regions.list()`, `templates.list()`, `quotes.create()`,
+  `limits.retrieve()`, `usage.retrieve()`, `instances.create()`,
+  `instances.list()`, `instances.retrieve()`, `instances.stop()`,
+  `instances.start()`, `instances.delete()`,
+  `instances.credentials.retrieve()`, `instances.charges.list()`,
+  `instances.load.retrieve()`, `volumes.create()`, `volumes.list()`,
+  `volumes.retrieve()`, and `volumes.delete()`. Each has a `with_response`
+  twin.
+- The `compute_api_key` client option and the `DEVUP_COMPUTE_KEY` environment
+  variable. The compute API key is sent only to the compute endpoints, and the
+  API key never is. A client can be created with only a compute API key.
+- `MissingComputeKeyError` (a `ValueError`), raised before anything is sent
+  when a compute method is called on a client without a compute API key.
+- `instances.create()` and `volumes.create()` send the same `Idempotency-Key`
+  on every attempt: the `idempotency_key` you pass, or a new UUID.
+  `DevupAPIError.idempotency_key` gives the key of a create that raised, so
+  the same create can be sent again safely. `APIResponse.idempotency_key` and
+  `APIResponse.idempotent_replayed` show the key sent and whether the answer is
+  the stored answer of an earlier create.
+- The compute request and response types in `devupai.types` (`ComputeInstance`,
+  `ComputeVolume`, `ComputeQuote`, and the others). `repr()` of an instance
+  credential shows its secret as `'***'`.
+- The 34 compute error codes in `ERROR_CODES` and `KnownErrorCode`.
+
 ## [1.1.2]
 
 No breaking changes. Model objects now include the retirement schedule the

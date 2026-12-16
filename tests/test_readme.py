@@ -50,6 +50,7 @@ EXPECTED_SECTIONS = [
     "Native Inference",
     "Models, Balance, and Health",
     "Webhooks",
+    "Compute",
     "Configuration",
     "Request Options",
     "Request IDs, Headers, and Notices",
@@ -453,3 +454,38 @@ def test_the_error_table_lists_every_exported_error_class() -> None:
     assert sorted(set(error_rows) - exported) == []
     assert len(error_rows) == len(set(error_rows)), "a class is listed twice"
     assert "request_id" in _text()
+
+
+# --- compute (1.2.0) ---------------------------------------------------------------------------------------------
+
+
+def test_the_compute_section_states_the_key_and_retry_rules() -> None:
+    section = _section("Compute")
+    assert "server-side only" in section
+    assert "`DEVUP_COMPUTE_KEY`" in section
+    assert "`MissingComputeKeyError`" in section
+    assert "`Idempotency-Key`" in section
+    assert "A `409` is never sent again by the SDK." in section
+    text = _text()
+    assert 'compute_api_key=os.environ["DEVUP_COMPUTE_KEY"]' in text
+    assert "idempotency_key=err.idempotency_key" in text
+    assert "timeout=CREATE_TIMEOUT_SECONDS" in text
+    assert "after = page.last_id" in text
+    assert "secret='***'" in text
+
+
+def test_the_compute_examples_hold_no_number_literals() -> None:
+    # Sizes, counts and time limits are the reader's own settings: a compute call never carries a number literal.
+    wrong: list[str] = []
+    compute_calls = 0
+    for start, tree in _python_trees():
+        for node in ast.walk(tree):
+            chain = _chain(node.func) if isinstance(node, ast.Call) else None
+            if chain is None or chain[0] != "compute":
+                continue
+            compute_calls += 1
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Constant) and type(sub.value) in (int, float):
+                    wrong.append(f"README.md:{start + sub.lineno - 1} number literal {sub.value!r}")
+    assert compute_calls >= 20
+    assert wrong == []

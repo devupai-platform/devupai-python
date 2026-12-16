@@ -55,6 +55,12 @@ def no_live_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_compute_key_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``DEVUP_COMPUTE_KEY`` is never read from the machine running the tests; a test that needs it sets it."""
+    monkeypatch.delenv("DEVUP_COMPUTE_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def fake_clock(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeClock]:
     """Patches the SDK's sleep, random and clocks. Patches nothing when ``devupai`` cannot be imported."""
     clock = FakeClock()

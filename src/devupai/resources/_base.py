@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 __all__ = [
     "Endpoint",
     "SendKind",
+    "Credential",
     "endpoint",
     "SyncAPIResource",
     "AsyncAPIResource",
@@ -43,12 +44,15 @@ _DOT_SEGMENTS = {".": "%2E", "..": "%2E%2E"}
 SendKind = Literal["json", "text", "raw", "stream"]
 """How the body of an answer is read: parsed JSON, text, or left unread (a file or an event stream)."""
 
+Credential = Literal["model", "compute"]
+"""Which key a request sends: the API key (``"model"``) or the compute API key (``"compute"``, compute paths only)."""
+
 
 @dataclass(frozen=True)
 class Endpoint:
     """The HTTP method and path template of an API method."""
 
-    method: Literal["GET", "POST"]
+    method: Literal["GET", "POST", "DELETE"]
     """The HTTP method."""
     path: str
     """The path template, relative to ``base_url`` (``"/models/{model}"``), or to the host root when ``root`` is set."""
@@ -58,7 +62,9 @@ class Endpoint:
     """Whether ``path`` is relative to the host root instead of ``base_url``."""
 
 
-def endpoint(method: Literal["GET", "POST"], path: str, *, billed: bool, root: bool = False) -> Callable[[F], F]:
+def endpoint(
+    method: Literal["GET", "POST", "DELETE"], path: str, *, billed: bool, root: bool = False
+) -> Callable[[F], F]:
     """Marks an API method with its :class:`Endpoint`, kept in its ``__devup_endpoint__`` attribute."""
     metadata = Endpoint(method=method, path=path, billed=billed, root=root)
 
@@ -91,7 +97,7 @@ class SyncAPIResource:
 
     def _send(
         self,
-        method: Literal["GET", "POST"],
+        method: Literal["GET", "POST", "DELETE"],
         path: str | None = None,
         *,
         url: str | None = None,
@@ -103,9 +109,16 @@ class SyncAPIResource:
         retry: RetryPolicy | None = None,
         kind: SendKind = "json",
         options: RequestOptions | None = None,
+        credential: Credential = "model",
+        idempotency_key: str | None = None,
     ) -> APIResponse[Any]:
         from devupai import _client
 
+        extra: dict[str, Any] = {}
+        if credential != "model":
+            extra["credential"] = credential
+        if idempotency_key is not None:
+            extra["idempotency_key"] = idempotency_key
         return _client.sync_request(
             self._client,
             method,
@@ -119,6 +132,7 @@ class SyncAPIResource:
             retry=_client.DEFAULT_RETRY if retry is None else retry,
             kind=kind,
             options=options,
+            **extra,
         )
 
 
@@ -130,7 +144,7 @@ class AsyncAPIResource:
 
     async def _send(
         self,
-        method: Literal["GET", "POST"],
+        method: Literal["GET", "POST", "DELETE"],
         path: str | None = None,
         *,
         url: str | None = None,
@@ -142,9 +156,16 @@ class AsyncAPIResource:
         retry: RetryPolicy | None = None,
         kind: SendKind = "json",
         options: RequestOptions | None = None,
+        credential: Credential = "model",
+        idempotency_key: str | None = None,
     ) -> APIResponse[Any]:
         from devupai import _client
 
+        extra: dict[str, Any] = {}
+        if credential != "model":
+            extra["credential"] = credential
+        if idempotency_key is not None:
+            extra["idempotency_key"] = idempotency_key
         return await _client.async_request(
             self._client,
             method,
@@ -158,6 +179,7 @@ class AsyncAPIResource:
             retry=_client.DEFAULT_RETRY if retry is None else retry,
             kind=kind,
             options=options,
+            **extra,
         )
 
 

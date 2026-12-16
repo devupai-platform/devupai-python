@@ -87,6 +87,7 @@ PUBLIC_ERROR_NAMES = [
     "LengthFinishReasonError",
     "StructuredOutputParseError",
     "MaxToolIterationsError",
+    "MissingComputeKeyError",
 ]
 
 FIXTURE_HEADERS = {"x-request-id": REQ_ID, "x-client-request-id": "fixture-client-id"}
@@ -242,6 +243,7 @@ def test_every_error_class_is_public(name: str) -> None:
     assert getattr(devupai, name) is getattr(errors_module, name)
 
 
-def test_the_public_error_list_has_eighteen_names() -> None:
-    assert len(PUBLIC_ERROR_NAMES) == len(set(PUBLIC_ERROR_NAMES)) == 18
+def test_the_public_error_list_has_nineteen_names() -> None:
+    # 1.2.0 adds MissingComputeKeyError (a ValueError raised before any request is sent).
+    assert len(PUBLIC_ERROR_NAMES) == len(set(PUBLIC_ERROR_NAMES)) == 19
     assert {name for name in devupai.__all__ if name.endswith("Error")} == set(PUBLIC_ERROR_NAMES)

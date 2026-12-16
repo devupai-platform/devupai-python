@@ -3,7 +3,8 @@
 The ``Endpoint`` of each decorated method (found by introspection) is checked against the ``paths`` of
 ``openapi/devupai-v1.yaml``: a template is relative to the versioned base (``/v1``), or to the host root when
 ``root=True``. For each method, the path actually sent must match its template. Every operation of the spec, the
-Messages-compatible one aside, is covered by at least one SDK method.
+Messages-compatible one aside, is covered by at least one SDK method; the compute operations (1.2.0) included, with
+their two ``DELETE`` operations.
 
 ``images.download`` takes an absolute URL (contract §3.3), so its template is not looked up; the spec's
 ``proxyImage`` operation counts as covered by it, and the path it sends for the sample URL must be that operation's.
@@ -19,8 +20,16 @@ from urllib.parse import urlsplit
 
 import pytest
 import yaml
-from helpers.mock_transport import MockAPI, json_response, sequence
-from helpers.samples import IMPLEMENTED, SAMPLES, call_sample, discover, sample_response, sample_url
+from helpers.mock_transport import COMPUTE_TEST_KEY, MockAPI, json_response, sequence
+from helpers.samples import (
+    ALL_SAMPLES,
+    COMPUTE_IMPLEMENTED,
+    IMPLEMENTED,
+    call_sample,
+    discover,
+    sample_response,
+    sample_url,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = ROOT / "openapi" / "devupai-v1.yaml"
@@ -30,6 +39,10 @@ HTTP_METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "tra
 EXCLUDED_OPERATION_IDS = frozenset({"createMessage"})
 #: Methods whose URL is given whole by the caller; their spec operation id.
 ABSOLUTE_URL_METHODS = {"images.download": "proxyImage"}
+#: The 19 model operations and the 20 compute operations (1.2.0).
+IN_SCOPE_OPERATIONS = 19 + 20
+#: Every method with a sample: the model methods, then the compute methods.
+EVERY_METHOD: tuple[str, ...] = IMPLEMENTED + COMPUTE_IMPLEMENTED
 
 
 @cache
@@ -64,12 +77,13 @@ def template_regex(template: str) -> re.Pattern[str]:
 
 def make_client(kind: str, *entries: Any) -> tuple[MockAPI, Any]:
     api = MockAPI(sequence(*entries) if entries else sequence(json_response({})))
-    return api, api.client(kind)
+    return api, api.client(kind, compute_api_key=COMPUTE_TEST_KEY)
 
 
-def test_the_spec_has_19_in_scope_operations() -> None:
+def test_the_spec_has_39_in_scope_operations() -> None:
     operations = spec_operations()
-    assert len(operations) == 19
+    assert len(operations) == IN_SCOPE_OPERATIONS
+    assert sum(1 for _, path in operations if path.startswith(VERSION_PREFIX + "/compute/")) == 20
     assert all(path.startswith(VERSION_PREFIX + "/") or path == "/health" for _, path in operations)
     assert set(ABSOLUTE_URL_METHODS.values()) <= set(operations.values())
 
@@ -89,7 +103,8 @@ def test_every_decorated_method_exists_in_the_spec_with_the_same_method(client_k
     assert found, "no decorated method was found on the client"
     for name, item in found.items():
         endpoint = item.endpoint
-        assert endpoint.method in ("GET", "POST"), name
+        assert endpoint.method in ("GET", "POST", "DELETE"), name
+        assert endpoint.method != "DELETE" or name.startswith("compute."), name
         if name in ABSOLUTE_URL_METHODS:
             expected_id = ABSOLUTE_URL_METHODS[name]
             assert any(op == expected_id and method == endpoint.method for (method, _), op in operations.items()), name
@@ -120,24 +135,24 @@ def test_every_spec_operation_is_covered_by_an_sdk_method(client_kind: str) -> N
             covered.add(operations[key])
     missing = sorted(set(operations.values()) - covered)
     assert not missing, f"spec operations without an SDK method: {missing}"
-    assert len(covered) == 19
+    assert len(covered) == IN_SCOPE_OPERATIONS
 
 
-@pytest.mark.parametrize("name", sorted(SAMPLES))
+@pytest.mark.parametrize("name", sorted(ALL_SAMPLES))
 def test_each_sample_path_matches_its_template(client_kind: str, name: str) -> None:
     _, client = make_client(client_kind)
     item = discover(client).get(name)
     assert item is not None, f"{name} is not a decorated method of the client"
-    sample = SAMPLES[name]
+    sample = ALL_SAMPLES[name]
     assert sample.http_method == item.endpoint.method
     if name in ABSOLUTE_URL_METHODS:
         return
     assert template_regex(spec_path(item.endpoint)).fullmatch(sample.path), (sample.path, item.endpoint.path)
 
 
-@pytest.mark.parametrize("name", IMPLEMENTED)
+@pytest.mark.parametrize("name", EVERY_METHOD)
 def test_the_path_sent_matches_the_endpoint_template(client_kind: str, name: str) -> None:
-    sample = SAMPLES[name]
+    sample = ALL_SAMPLES[name]
     api, client = make_client(client_kind, sample_response(name))
     endpoint = discover(client)[name].endpoint
     call_sample(client, name)

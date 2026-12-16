@@ -92,6 +92,7 @@ It gives you one consistent interface for:
   - [Native Inference](#native-inference)
   - [Models, Balance, and Health](#models-balance-and-health)
   - [Webhooks](#webhooks)
+  - [Compute](#compute)
 - [Configuration](#configuration)
 - [Request Options](#request-options)
 - [Request IDs, Headers, and Notices](#request-ids-headers-and-notices)
@@ -1258,6 +1259,187 @@ After a webhook secret rotation, the signature header can carry several `v1`
 signatures for a while (one per valid secret). One matching signature is
 enough, so you can rotate secrets without downtime.
 
+## Compute
+
+`client.compute` manages DEVUP Compute: GPU and CPU instances, network
+volumes, the catalog, quotes, limits, and usage. It uses its own key, the
+compute API key. Use it server-side only: the compute API key and the sign-in
+credentials of your instances must never reach a browser or a mobile app.
+
+```python
+import os
+
+from devupai import DevupAI
+
+# Your own settings: disk and volume sizes in GB, a vCPU count, and a time
+# limit in seconds for one create.
+from your_settings import CONTAINER_DISK_GB, CREATE_TIMEOUT_SECONDS, VCPU_COUNT, VOLUME_SIZE_GB
+
+client = DevupAI(compute_api_key=os.environ["DEVUP_COMPUTE_KEY"])
+```
+
+The client takes the compute API key from `compute_api_key`, else from the
+`DEVUP_COMPUTE_KEY` environment variable. Each key goes only to its own
+endpoints: the compute API key is sent only to `/compute/` paths, and the API
+key is never sent there. A client can have one key or both. A compute call on a
+client without a compute API key raises `MissingComputeKeyError` (a
+`ValueError`) before anything is sent.
+
+### Catalog, quotes, and limits
+
+```python
+gpu_types = client.compute.gpu_types.list()
+for gpu_type in gpu_types.data:
+    print(gpu_type.id, gpu_type.availability, gpu_type.price_per_hour_dzd)
+
+cpu_types = client.compute.cpu_types.list(include="unavailable")
+regions = client.compute.regions.list()
+templates = client.compute.templates.list(type="gpu", gpu_type="<gpu-type-id>")
+
+quote = client.compute.quotes.create(
+    type="gpu",
+    gpu_type="<gpu-type-id>",
+    container_disk_gb=CONTAINER_DISK_GB,
+)
+print(quote.running_per_hour_dzd, quote.stopped_per_hour_dzd)
+
+limits = client.compute.limits.retrieve()
+print(limits.live_instances, limits.max_live_instances, limits.balance_dzd)
+```
+
+A quote creates nothing. `type="volume"` prices a network volume and returns
+a `ComputeVolumeQuote`.
+
+### Instances
+
+`instances.create()` sends an `Idempotency-Key` on every attempt: the
+`idempotency_key` you pass (1 to 128 letters, digits, `_`, and `-`), or a new
+UUID. When a create raises an error, its key is on the error as
+`err.idempotency_key`, connection errors and timeouts included. If your own
+code may cancel a create (for example with `asyncio.timeout()`), pass your own
+`idempotency_key`, so you know the key to send again. After a timeout, or a `409` with the code
+`duplicate_request`, send the same create again with that key: the API answers
+with the instance the first request created, never a second one.
+
+```python
+from devupai import APITimeoutError, ConflictError
+
+params = {
+    "type": "gpu",
+    "gpu_type": "<gpu-type-id>",
+    "template": "<template-id>",
+    "template_inputs": {"model": "<model-id>"},
+    "name": "<instance-name>",
+}
+
+try:
+    instance = client.compute.instances.create(**params, timeout=CREATE_TIMEOUT_SECONDS)
+except (APITimeoutError, ConflictError) as err:
+    if isinstance(err, ConflictError) and err.code != "duplicate_request":
+        raise
+    # The same key: the API never creates a second instance for it. After
+    # duplicate_request the first request is still running: wait a moment first.
+    instance = client.compute.instances.create(
+        **params, idempotency_key=err.idempotency_key, timeout=CREATE_TIMEOUT_SECONDS
+    )
+
+cpu_instance = client.compute.instances.create(
+    type="cpu",
+    cpu_type="<cpu-type-id>",
+    vcpu_count=VCPU_COUNT,
+    idempotency_key="<your-order-id>",
+)
+```
+
+The create answer carries the sign-in credential of the instance once. Read it
+there, or later with `instances.credentials.retrieve()`, and keep it in your
+own secret store. `print()` and `repr()` show the secret as `'***'`; the
+`secret` attribute, `model_dump()`, and `to_dict()` give the value.
+
+```python
+credential = client.compute.instances.credentials.retrieve("<instance-id>")
+print(credential)  # secret='***'
+store_secret(credential.instance_id, credential.secret)  # your own secret store
+```
+
+Lists are newest first. Page with `after=page.last_id` while `page.has_more`
+is `True`:
+
+```python
+after = None
+while True:
+    page = client.compute.instances.list(status="running", after=after)
+    for item in page.data:
+        print(item.id, item.status)
+    if not page.has_more:
+        break
+    after = page.last_id
+```
+
+```python
+instance = client.compute.instances.retrieve("<instance-id>")
+instance = client.compute.instances.stop("<instance-id>")
+instance = client.compute.instances.start("<instance-id>")
+instance = client.compute.instances.delete("<instance-id>")
+
+charges = client.compute.instances.charges.list("<instance-id>")
+for charge in charges.data:
+    print(charge.type, charge.amount_dzd)
+
+load = client.compute.instances.load.retrieve("<instance-id>", resolution="auto")
+usage = client.compute.usage.retrieve(granularity="month", type="all")
+print(usage.totals.total_dzd)
+```
+
+`stop()` keeps the disks of the instance; `delete()` terminates it and deletes
+its disks. An amount that is a JSON number in the API (`price_per_hour_dzd`,
+`balance_dzd`) is a `float`; the usage and charge amounts are 6-decimal
+strings, kept as `str`.
+
+### Network volumes
+
+```python
+volume = client.compute.volumes.create(
+    name="<volume-name>",
+    size_gb=VOLUME_SIZE_GB,
+    region="<region-id>",
+)
+
+volumes = client.compute.volumes.list()
+volume = client.compute.volumes.retrieve("<volume-id>")
+deleted = client.compute.volumes.delete("<volume-id>")
+
+response = client.compute.volumes.with_response.create(
+    name="<volume-name>",
+    size_gb=VOLUME_SIZE_GB,
+    region="<region-id>",
+    idempotency_key="<your-order-id>",
+)
+print(response.idempotency_key, response.idempotent_replayed)
+```
+
+`volumes.create()` sends an `Idempotency-Key` the same way as
+`instances.create()`. `response.idempotent_replayed` is `True` when the answer
+is the stored answer of an earlier create with the same key.
+
+### Compute retries, time limits, and errors
+
+Every compute call has a time limit: the client `timeout`, or `timeout=` for
+one call, retries included. Reads and quotes are sent again after 408, 429,
+502, 503, 504, or a connection error. A create is sent again only after 429,
+503, or a connection that was never opened, always with the same
+`Idempotency-Key`. `stop()`, `start()`, and the two `delete()` methods follow
+the same rule. A `409` is never sent again by the SDK.
+
+An id that is empty or not a `str` raises `ValueError` or `TypeError` before
+anything is sent, and so does an `idempotency_key` that is not 1 to 128
+letters, digits, `_`, or `-`. The compute error codes are part of
+`ERROR_CODES`, for example `compute_top_up_required` (402),
+`compute_consent_required` and `compute_key_required` (403),
+`insufficient_capacity`, `invalid_instance_state`, and `duplicate_request`
+(409). Each is listed at
+[docs.devupai.com/docs/errors](https://docs.devupai.com/docs/errors).
+
 ---
 
 # Configuration
@@ -1283,6 +1465,7 @@ same options.
 | Option                | Type                                   | Default                      | Description |
 | --------------------- | -------------------------------------- | ---------------------------- | ----------- |
 | `api_key`             | `str \| None`                          | See [API key](#api-key)      | Your DEVUP AI API key. |
+| `compute_api_key`     | `str \| None`                          | `DEVUP_COMPUTE_KEY`          | Your compute API key, used only by `client.compute`. See [Compute](#compute). |
 | `base_url`            | `str \| None`                          | `https://api.devupai.com/v1` | DEVUP AI API base URL. A trailing `/` is removed. It must be an absolute `http` or `https` URL without a user name or password. A user name or password, or a value that cannot be parsed as a URL (for example `http://[::1`), raises `ValueError` when the client is created. Any other value that is not an absolute `http` or `https` URL (another scheme, no host, a relative value) raises `ValueError` at the first call, before anything is sent; `images.download()` raises its `invalid_url` error instead. |
 | `default_headers`     | `Mapping[str, str] \| None`            | —                            | Headers included in every request. |
 | `max_retries`         | `int \| None`                          | `2`                          | How many times a request is sent again. See [Retries](#retries). |
@@ -1310,8 +1493,10 @@ The client takes the API key from the first of these that is set:
    `DEVUP_API_KEY` is not set at all.
 
 When none of them is set, or the environment variable is empty, creating the
-client raises `ValueError`. A key that contains a line break or a NUL
-character also raises `ValueError`.
+client raises `ValueError`, unless the client has a compute API key (see
+[Compute](#compute)): a client with only a compute API key is created, and a
+model call on it raises the same `ValueError` before anything is sent. A key
+that contains a line break or a NUL character also raises `ValueError`.
 
 `api_key=""` is allowed: the client then sends an empty key, which is useful
 only for requests that do not need one.
@@ -1517,17 +1702,17 @@ asyncio.run(main())
 
 Every error from the API is a `DevupAPIError`. The SDK raises the subclass
 that matches the HTTP status, so you can catch a specific case or the base
-class. Every class below except `DevupWebhookVerificationError` is a subclass
-of `DevupAPIError`.
+class. Every class below except `DevupWebhookVerificationError` and
+`MissingComputeKeyError` is a subclass of `DevupAPIError`.
 
 | Class                           | Status     | Notes |
 | ------------------------------- | ---------- | ----- |
 | `BadRequestError`               | 400        | The request is not valid as sent; `code` names the reason. |
 | `AuthenticationError`           | 401        | Missing or invalid API key. |
-| `PaymentRequiredError`          | 402        | The balance does not cover the request (`insufficient_balance`), or a scoped credential reached its budget (`budget_exhausted`). |
+| `PaymentRequiredError`          | 402        | The balance does not cover the request (`insufficient_balance`), or a scoped credential reached its budget (`budget_exhausted`). From `client.compute`: the first top-up is not done, or the balance does not cover the request (`compute_top_up_required`). |
 | `PermissionDeniedError`         | 403        | The key cannot use this resource. From `images.download()`: the link has expired; generate the file again. |
 | `NotFoundError`                 | 404        | For example, an unknown model. |
-| `ConflictError`                 | 409        | The outcome of this request is not confirmed yet (`request_outcome_pending`). Do not send it again: contact support with `request_id`. |
+| `ConflictError`                 | 409        | The outcome of this request is not confirmed yet (`request_outcome_pending`). Do not send it again: contact support with `request_id`. From `client.compute`: a create with the same `Idempotency-Key` is still running (`duplicate_request`: send it again later with `idempotency_key=err.idempotency_key`), or the instance or volume is not in a state that allows the call (for example `invalid_instance_state`, `insufficient_capacity`, `network_volume_in_use`). |
 | `PayloadTooLargeError`          | 413        | The request body is larger than the limit (`payload_too_large`). See [Request Size Limits](#request-size-limits). |
 | `UnsupportedMediaTypeError`     | 415        | The model does not accept the content type of the request. Send the `Content-Type` and body format that the API reference lists for the endpoint. |
 | `UnprocessableEntityError`      | 422        | The request was not accepted in its current form. |
@@ -1540,6 +1725,7 @@ of `DevupAPIError`.
 | `StructuredOutputParseError`    | —          | Raised by `chat.completions.parse()` or schema-backed `chat.completions.stream()` when JSON decoding or Pydantic validation fails. Carries `completion`, `raw_content`, `request_id`, and `warnings`. |
 | `MaxToolIterationsError`        | —          | Raised by `chat.completions.run_tools()` when `max_iterations` is reached with pending tool calls. Carries `max_iterations`, `completions`, `messages`, `usage`, and `devups`. |
 | `DevupWebhookVerificationError` | —          | A webhook delivery could not be verified; see [Webhooks](#verification-error-reasons). Not an API error: it carries a `reason` and a message, and no status. |
+| `MissingComputeKeyError`        | —          | A `client.compute` method was called on a client without a compute API key. Raised before anything is sent. A subclass of `ValueError`, not an API error. See [Compute](#compute). |
 
 | Field               | Type             | Description |
 | ------------------- | ---------------- | ----------- |
@@ -1555,6 +1741,7 @@ of `DevupAPIError`.
 | `warnings`          | `list[str]`      | Notice codes from the `X-DEVUP-Warnings` header (empty when none). |
 | `rate_limit`        | `RateLimitInfo \| None` | Parsed `X-RateLimit-*` and `Retry-After` headers, or `None` when absent. |
 | `headers`           | `dict[str, str]` | Response headers, with lower-case names. |
+| `idempotency_key`   | `str \| None`    | The `Idempotency-Key` of the `compute.instances.create()` or `compute.volumes.create()` that raised the error (connection errors and timeouts included); `None` for every other call. |
 
 The underlying exception, when there is one, is chained as `__cause__`. The
 error codes you can act on are listed at

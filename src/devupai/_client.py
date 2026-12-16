@@ -21,13 +21,20 @@ from typing import Any, Literal, Self, TypeAlias, TypedDict, TypeVar, cast
 import anyio
 import httpx
 
-from devupai._errors import APIConnectionError, APITimeoutError, DevupAPIError, error_from_body
+from devupai._errors import (
+    APIConnectionError,
+    APITimeoutError,
+    DevupAPIError,
+    MissingComputeKeyError,
+    error_from_body,
+)
 from devupai._response import APIResponse, make_api_response
 from devupai._version import __version__
 from devupai.resources import (
     AsyncAudio,
     AsyncBalance,
     AsyncChat,
+    AsyncCompute,
     AsyncEmbeddings,
     AsyncHealth,
     AsyncImages,
@@ -40,6 +47,7 @@ from devupai.resources import (
     Audio,
     Balance,
     Chat,
+    Compute,
     Embeddings,
     Health,
     Images,
@@ -59,6 +67,7 @@ __all__ = [
     "DEFAULT_MAX_RETRIES",
     "DEFAULT_RETRY",
     "DEFAULT_TIMEOUT",
+    "IDEMPOTENCY_KEY_PATTERN",
     "INITIAL_RETRY_DELAY",
     "MAX_RETRY_DELAY",
     "NON_IDEMPOTENT_POST_RETRY",
@@ -104,6 +113,9 @@ MAX_RETRY_DELAY = 60.0
 """Largest upper bound, in seconds, of a random wait before a new attempt."""
 USER_AGENT = f"devupai-python/{__version__}"
 """Value of the ``User-Agent`` header sent with every request."""
+IDEMPOTENCY_KEY_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
+"""The pattern an ``Idempotency-Key`` of a compute create must match whole (the API reference's
+``ComputeIdempotencyKey``); a key you pass is checked against it before anything is sent."""
 
 # Beyond this exponent the random wait is already capped by MAX_RETRY_DELAY; capping it avoids a float overflow.
 _MAX_BACKOFF_EXPONENT = 32
@@ -116,6 +128,21 @@ _IDLE_TIMEOUT_MESSAGE = "stream_idle_timeout must be a non-negative number of se
 _KEY_TYPE_MESSAGE = "api_key must be a string."
 _KEY_CHARS_MESSAGE = "api_key contains characters that are not allowed in an HTTP header."
 _MISSING_KEY_MESSAGE = "DEVUP AI API key is missing. Pass api_key=... or set the DEVUP_API_KEY environment variable."
+_COMPUTE_KEY_TYPE_MESSAGE = "compute_api_key must be a string."
+_COMPUTE_KEY_CHARS_MESSAGE = "compute_api_key contains characters that are not allowed in an HTTP header."
+_MISSING_COMPUTE_KEY_MESSAGE = (
+    "DEVUP AI compute API key is missing. Pass compute_api_key=... or set the DEVUP_COMPUTE_KEY environment variable."
+)
+_COMPUTE_KEY_ENV = "DEVUP_COMPUTE_KEY"
+# The path prefix of the compute endpoints, relative to base_url. The compute key is sent only there, and the model
+# key never.
+_COMPUTE_PREFIX = "/compute/"
+_COMPUTE_CREDENTIAL_MESSAGE = "The compute API key is sent only to the compute endpoints."
+_MODEL_CREDENTIAL_MESSAGE = "The model API key is never sent to the compute endpoints."
+_IDEMPOTENCY_KEY_TYPE_MESSAGE = "idempotency_key must be a string."
+_IDEMPOTENCY_KEY_VALUE_MESSAGE = (
+    "idempotency_key must be 1 to 128 letters, digits, '_' or '-' (the pattern IDEMPOTENCY_KEY_PATTERN)."
+)
 _HEADER_NAME_MESSAGE = "A header name contains characters that are not allowed in an HTTP header."
 _CLOSED_MESSAGE = "The client is closed."
 
@@ -315,8 +342,9 @@ def _check_http_client(value: object, expected: type[_HttpClientT], message: str
     return value
 
 
-def _resolve_api_key(value: object) -> str:
-    """The key given, else ``DEVUP_API_KEY``, else (only when that variable is absent) ``DEVUPAI_API_KEY``."""
+def _find_api_key(value: object) -> str | None:
+    """The key given, else ``DEVUP_API_KEY``, else (only when that variable is absent) ``DEVUPAI_API_KEY``; ``None``
+    when none is set or the variable found is blank."""
     if value is not None:
         return _check_api_key(value)
     if "DEVUP_API_KEY" in os.environ:
@@ -324,8 +352,43 @@ def _resolve_api_key(value: object) -> str:
     else:
         found = os.environ.get("DEVUPAI_API_KEY")
     if found is None or not found.strip():
-        raise ValueError(_MISSING_KEY_MESSAGE)
+        return None
     return _check_api_key(found)
+
+
+def _find_compute_key(value: object) -> str | None:
+    """The compute key given, else ``DEVUP_COMPUTE_KEY``; ``None`` when neither is set or the variable is blank.
+
+    The model key is never used in its place, and a blank argument counts as no key (the variable is then not read).
+    A key given as an argument is checked here; a value read from the environment is checked, like every header
+    value, when a compute request is built, so a variable that is not valid never changes how a client without compute
+    calls is created.
+    """
+    if value is not None:
+        if not isinstance(value, str):
+            raise TypeError(_COMPUTE_KEY_TYPE_MESSAGE)
+        if not value.strip():
+            return None
+        if _FORBIDDEN_HEADER_CHARS.search(value):
+            raise ValueError(_COMPUTE_KEY_CHARS_MESSAGE)
+        return value
+    found = os.environ.get(_COMPUTE_KEY_ENV)
+    if found is None or not found.strip():
+        return None
+    return found
+
+
+def _check_idempotency_key(value: object) -> str:
+    """A caller ``Idempotency-Key``, checked against :data:`IDEMPOTENCY_KEY_PATTERN`. The message never repeats it."""
+    if not isinstance(value, str):
+        raise TypeError(_IDEMPOTENCY_KEY_TYPE_MESSAGE)
+    if re.fullmatch(IDEMPOTENCY_KEY_PATTERN, value) is None:
+        raise ValueError(_IDEMPOTENCY_KEY_VALUE_MESSAGE)
+    return value
+
+
+def _is_compute_path(path: str | None) -> bool:
+    return path is not None and path.startswith(_COMPUTE_PREFIX)
 
 
 # --- request building ----------------------------------------------------------------------------------------------
@@ -508,6 +571,8 @@ class _Prepared:
     stream_idle_timeout: float | None
     conditional: bool
     deadline: float
+    # The Idempotency-Key of a compute create, sent by every attempt; None for every other call.
+    idempotency_key: str | None = None
 
 
 class _BaseClient:
@@ -523,8 +588,12 @@ class _BaseClient:
         timeout: float | None,
         stream_idle_timeout: float | None,
         on_debug: Callable[[DebugEvent], None] | None,
+        compute_api_key: str | None = None,
     ) -> None:
-        self._api_key = _resolve_api_key(api_key)
+        self._api_key = _find_api_key(api_key)
+        self._compute_api_key = _find_compute_key(compute_api_key)
+        if self._api_key is None and self._compute_api_key is None:
+            raise ValueError(_MISSING_KEY_MESSAGE)
         self._base_url = _check_base_url(base_url)
         self._max_retries = DEFAULT_MAX_RETRIES if max_retries is None else _check_max_retries(max_retries)
         self._timeout = DEFAULT_TIMEOUT if timeout is None else _check_timeout(timeout)
@@ -535,7 +604,13 @@ class _BaseClient:
 
     @property
     def api_key(self) -> str:
-        """The API key sent as ``Authorization: Bearer <api_key>``."""
+        """The API key sent as ``Authorization: Bearer <api_key>``.
+
+        On a client created with only a compute API key, reading it raises ``ValueError`` with the missing-key message.
+        The compute API key has no public getter.
+        """
+        if self._api_key is None:
+            raise ValueError(_MISSING_KEY_MESSAGE)
         return self._api_key
 
     @property
@@ -568,9 +643,30 @@ class _BaseClient:
 
     # --- building ------------------------------------------------------------------------------------------------
 
+    def _credential_key(self, credential: Literal["model", "compute"], path: str | None, url: str | None) -> str:
+        """The key a request with ``auth`` sends, after the structural guard; raises before anything is sent.
+
+        The compute key goes only to a path under ``/compute/`` (never to a whole URL), and the model key never goes
+        there. A missing key raises ``ValueError`` (model) or :class:`~devupai.MissingComputeKeyError` (compute).
+        """
+        compute_target = _is_compute_path(path) or (
+            url is not None and url.startswith(f"{self._base_url}{_COMPUTE_PREFIX}")
+        )
+        if credential == "compute":
+            if url is not None or not _is_compute_path(path):
+                raise RuntimeError(_COMPUTE_CREDENTIAL_MESSAGE)
+            if self._compute_api_key is None:
+                raise MissingComputeKeyError(_MISSING_COMPUTE_KEY_MESSAGE)
+            return self._compute_api_key
+        if compute_target:
+            raise RuntimeError(_MODEL_CREDENTIAL_MESSAGE)
+        if self._api_key is None:
+            raise ValueError(_MISSING_KEY_MESSAGE)
+        return self._api_key
+
     def _prepare(
         self,
-        method: Literal["GET", "POST"],
+        method: Literal["GET", "POST", "DELETE"],
         path: str | None,
         *,
         url: str | None,
@@ -582,10 +678,20 @@ class _BaseClient:
         kind: ResponseKind,
         options: RequestOptions | None,
         multipart: MultipartParts | None = None,
+        credential: Literal["model", "compute"] = "model",
+        idempotency_key: str | None = None,
     ) -> _Prepared:
-        """Steps 1 to 4 of a request: closed check, effective values, building and validation, deadline."""
+        """Steps 1 to 4 of a request: closed check, key, effective values, building and validation, deadline.
+
+        ``credential`` names the key ``auth`` sends: ``"model"`` (``api_key``) or ``"compute"`` (``compute_api_key``,
+        only for a path under ``/compute/``). ``idempotency_key`` is sent as ``Idempotency-Key`` by every attempt; a
+        value given in the headers is replaced by it.
+        """
         if self._closed:
             raise RuntimeError(_CLOSED_MESSAGE)
+        key = self._credential_key(credential, path, url) if auth else None
+        if idempotency_key is not None:
+            idempotency_key = _check_idempotency_key(idempotency_key)
         if body is not None and multipart is not None:
             raise ValueError(_BODY_AND_MULTIPART_MESSAGE)
         opts: Mapping[str, object] = {} if options is None else options
@@ -610,6 +716,9 @@ class _BaseClient:
             if_none_match=if_none_match,
             auth=auth,
             content_type=content_type,
+            key=key,
+            idempotency_key=idempotency_key,
+            credential=credential,
         )
         encoded = _encode_headers(headers)
         conditional = if_none_match is not None or (method == "GET" and "if-none-match" in headers)
@@ -625,6 +734,7 @@ class _BaseClient:
             stream_idle_timeout=idle,
             conditional=conditional,
             deadline=_monotonic() + timeout,
+            idempotency_key=idempotency_key,
         )
 
     def _build_url(self, path: str | None, url: str | None, query: Mapping[str, str | None] | None) -> httpx.URL:
@@ -660,7 +770,15 @@ class _BaseClient:
         if_none_match: str | None,
         auth: bool,
         content_type: str | None,
+        key: str | None = None,
+        idempotency_key: str | None = None,
+        credential: Literal["model", "compute"] = "model",
     ) -> _HeaderMap:
+        """The headers of a request. ``key`` is the key ``auth`` sends, as :meth:`_credential_key` chose it.
+
+        On a compute request an ``X-Api-Key`` from the default or extra headers is dropped, so no model key is sent
+        to ``/compute/``.
+        """
         headers: _HeaderMap = {}
         _set_header(headers, "Accept", _ACCEPT[kind])
         _set_header(headers, "User-Agent", USER_AGENT)
@@ -670,10 +788,17 @@ class _BaseClient:
             _set_header(headers, "If-None-Match", if_none_match)
         headers.pop("authorization", None)
         headers.pop("content-type", None)
+        if credential == "compute":
+            headers.pop("x-api-key", None)
         if auth:
-            _set_header(headers, "Authorization", f"Bearer {self._api_key}")
+            if key is None:
+                raise ValueError(_MISSING_KEY_MESSAGE)
+            _set_header(headers, "Authorization", f"Bearer {key}")
         if content_type is not None:
             _set_header(headers, "Content-Type", content_type)
+        if idempotency_key is not None:
+            # Replaces an Idempotency-Key given in the headers, so the key returned is always the key sent.
+            _set_header(headers, "Idempotency-Key", idempotency_key)
         return headers
 
     def _attempt_request(self, prepared: _Prepared) -> httpx.Request:
@@ -816,6 +941,11 @@ class DevupAI(_BaseClient):
     sent again up to ``max_retries`` times after a 408, 429, 502, 503 or 504 answer or a connection error, except a
     billed request: it is sent again only after a 429 or 503 answer, or when the connection was never opened.
 
+    ``client.compute`` uses its own key: ``compute_api_key``, else the ``DEVUP_COMPUTE_KEY`` environment variable. The
+    two keys never stand in for each other: the compute key is sent only to the compute endpoints, and the API key
+    never to them. A client needs at least one of the two; a method whose key is missing raises before anything is
+    sent. Use compute keys on your server only.
+
     Use it as a context manager, or call :meth:`close`, to release its connections. An ``http_client`` passed in
     is used as is and never closed by the client.
     """
@@ -831,6 +961,7 @@ class DevupAI(_BaseClient):
         stream_idle_timeout: float | None = None,
         http_client: httpx.Client | None = None,
         on_debug: Callable[[DebugEvent], None] | None = None,
+        compute_api_key: str | None = None,
     ) -> None:
         """Creates the client. Raises ``TypeError`` or ``ValueError`` for an option that is not valid."""
         super().__init__(
@@ -841,6 +972,7 @@ class DevupAI(_BaseClient):
             timeout=timeout,
             stream_idle_timeout=stream_idle_timeout,
             on_debug=on_debug,
+            compute_api_key=compute_api_key,
         )
         given = _check_http_client(http_client, httpx.Client, "http_client must be an httpx.Client.")
         self._owns_http = given is None
@@ -870,6 +1002,8 @@ class DevupAI(_BaseClient):
         """The account profile: ``me.retrieve``."""
         self.health: Health = Health(self)
         """The API health check: ``health.check``."""
+        self.compute: Compute = Compute(self)
+        """DEVUP Compute: instances, volumes, the catalog, quotes, limits and usage. Uses ``compute_api_key``."""
         self.webhooks: Webhooks = Webhooks()
         """Webhook signature checks; they run locally and send nothing."""
 
@@ -894,7 +1028,7 @@ class DevupAI(_BaseClient):
 
     def _request(
         self,
-        method: Literal["GET", "POST"],
+        method: Literal["GET", "POST", "DELETE"],
         path: str | None = None,
         *,
         url: str | None = None,
@@ -906,12 +1040,16 @@ class DevupAI(_BaseClient):
         retry: RetryPolicy = DEFAULT_RETRY,
         kind: ResponseKind = "json",
         options: RequestOptions | None = None,
+        credential: Literal["model", "compute"] = "model",
+        idempotency_key: str | None = None,
     ) -> APIResponse[Any]:
         """Sends a request with retries inside one deadline and returns the parsed response.
 
         ``body`` is sent as JSON, ``multipart`` as ``multipart/form-data`` (in the given order); passing both raises
         ``ValueError``. For ``kind="raw"`` and ``kind="stream"`` the data is the ``httpx.Response`` with its body
         unread, and the caller closes it. Nothing is sent again once the headers of a 2xx answer have arrived.
+        ``credential`` and ``idempotency_key`` are as in ``_prepare``; every ``DevupAPIError`` of a request with an
+        ``idempotency_key`` carries that key.
         """
         prepared = self._prepare(
             method,
@@ -925,7 +1063,17 @@ class DevupAI(_BaseClient):
             retry=retry,
             kind=kind,
             options=options,
+            credential=credential,
+            idempotency_key=idempotency_key,
         )
+        try:
+            return self._send_prepared(prepared)
+        except DevupAPIError as error:
+            error.idempotency_key = prepared.idempotency_key
+            raise
+
+    def _send_prepared(self, prepared: _Prepared) -> APIResponse[Any]:
+        """The attempts of one prepared request, inside its deadline."""
         attempt = 0
         while True:
             request = self._attempt_request(prepared)
@@ -998,6 +1146,7 @@ class AsyncDevupAI(_BaseClient):
         stream_idle_timeout: float | None = None,
         http_client: httpx.AsyncClient | None = None,
         on_debug: Callable[[DebugEvent], None] | None = None,
+        compute_api_key: str | None = None,
     ) -> None:
         """Creates the client. Raises ``TypeError`` or ``ValueError`` for an option that is not valid."""
         super().__init__(
@@ -1008,6 +1157,7 @@ class AsyncDevupAI(_BaseClient):
             timeout=timeout,
             stream_idle_timeout=stream_idle_timeout,
             on_debug=on_debug,
+            compute_api_key=compute_api_key,
         )
         given = _check_http_client(http_client, httpx.AsyncClient, "http_client must be an httpx.AsyncClient.")
         self._owns_http = given is None
@@ -1037,6 +1187,8 @@ class AsyncDevupAI(_BaseClient):
         """The account profile: ``me.retrieve``."""
         self.health: AsyncHealth = AsyncHealth(self)
         """The API health check: ``health.check``."""
+        self.compute: AsyncCompute = AsyncCompute(self)
+        """DEVUP Compute: instances, volumes, the catalog, quotes, limits and usage. Uses ``compute_api_key``."""
         self.webhooks: Webhooks = Webhooks()
         """Webhook signature checks (synchronous on both clients); they run locally and send nothing."""
 
@@ -1061,7 +1213,7 @@ class AsyncDevupAI(_BaseClient):
 
     async def _request(
         self,
-        method: Literal["GET", "POST"],
+        method: Literal["GET", "POST", "DELETE"],
         path: str | None = None,
         *,
         url: str | None = None,
@@ -1073,6 +1225,8 @@ class AsyncDevupAI(_BaseClient):
         retry: RetryPolicy = DEFAULT_RETRY,
         kind: ResponseKind = "json",
         options: RequestOptions | None = None,
+        credential: Literal["model", "compute"] = "model",
+        idempotency_key: str | None = None,
     ) -> APIResponse[Any]:
         """Sends a request with retries inside one deadline and returns the parsed response, as
         :meth:`DevupAI._request` does.
@@ -1092,7 +1246,17 @@ class AsyncDevupAI(_BaseClient):
             retry=retry,
             kind=kind,
             options=options,
+            credential=credential,
+            idempotency_key=idempotency_key,
         )
+        try:
+            return await self._send_prepared(prepared)
+        except DevupAPIError as error:
+            error.idempotency_key = prepared.idempotency_key
+            raise
+
+    async def _send_prepared(self, prepared: _Prepared) -> APIResponse[Any]:
+        """The attempts of one prepared request, inside its deadline."""
         attempt = 0
         while True:
             request = self._attempt_request(prepared)

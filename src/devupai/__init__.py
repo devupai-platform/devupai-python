@@ -6,6 +6,9 @@ Create a client and call the API::
 
     client = DevupAI()  # reads the key from DEVUP_API_KEY, then DEVUPAI_API_KEY
 
+``client.compute`` (DEVUP Compute) uses its own key: ``compute_api_key=...`` or ``DEVUP_COMPUTE_KEY``. A compute call
+without it raises ``MissingComputeKeyError`` before anything is sent.
+
 ``AsyncDevupAI`` offers the same options for ``asyncio`` code. ``create(stream=True)`` returns a ``Stream`` (an
 ``AsyncStream`` on the async client), and a binary result is a ``BinaryResponse`` (``AsyncBinaryResponse``).
 
@@ -42,6 +45,7 @@ from devupai._errors import (
     InternalServerError,
     LengthFinishReasonError,
     MaxToolIterationsError,
+    MissingComputeKeyError,
     NotFoundError,
     PayloadTooLargeError,
     PaymentRequiredError,
@@ -123,6 +127,7 @@ __all__ = [
     "LengthFinishReasonError",
     "StructuredOutputParseError",
     "MaxToolIterationsError",
+    "MissingComputeKeyError",
     # Webhooks.
     "Webhooks",
     "verify_webhook_signature",

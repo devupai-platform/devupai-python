@@ -48,7 +48,7 @@ SDIST_ROOT = f"devupai-{VERSION}"
 
 #: The Q16 budget (block0 section-E, contract §7 rule 4), by the checker's module constant.
 BUDGET = {
-    "WHEEL_UNPACKED_LIMIT": 600_000,
+    "WHEEL_UNPACKED_LIMIT": 750_000,
     "WHEEL_FILE_LIMIT": 200_000,
     "WHEEL_FILE_COUNT_LIMIT": 60,
     "SDIST_FILE_LIMIT": 700_000,

@@ -1,7 +1,7 @@
 openapi: 3.2.0
 info:
   title: DEVUP AI API
-  version: 1.9.1
+  version: 1.10.0
   description: >
     The DEVUP AI API provides one API with OpenAI-compatible
     interfaces for chat completions, embeddings, model listing, and selected
@@ -59,6 +59,37 @@ tags:
 
   - name: Utilities
     description: Platform health and status checks.
+
+  - name: Compute catalog
+    description: GPU types, CPU types, regions, templates and quotes, read with a compute key that has catalog read access.
+  - name: Compute instances
+    description: Create, list, read, stop, start and delete GPU and CPU instances, and read an instance's sign-in credential.
+  - name: Compute volumes
+    description: Create, list, read and delete network volumes.
+  - name: Compute usage
+    description: Your compute limits and readiness, usage totals, and the charges and load of each instance.
+
+x-tagGroups:
+  - name: Model API
+    tags:
+      - Chat
+      - Responses
+      - Messages
+      - Embeddings
+      - Reranking
+      - Images
+      - Audio
+      - Video
+      - Models
+      - Inference
+      - Account
+      - Utilities
+  - name: Compute API
+    tags:
+      - Compute catalog
+      - Compute instances
+      - Compute volumes
+      - Compute usage
 
 paths:
   # ─────────────────────────────────────────────────────────────────────────
@@ -3593,6 +3624,1542 @@ paths:
               example:
                 status: error
 
+  # ─────────────────────────────────────────────────────────────────────────
+  # Compute API: catalog
+  # ─────────────────────────────────────────────────────────────────────────
+  /v1/compute/gpu-types:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    get:
+      operationId: listComputeGpuTypes
+      summary: List GPU types
+      description: >
+        Returns the GPU types you can deploy, with their availability, the
+        countries where they can be placed, the largest GPU count per instance
+        and the price per GPU per hour. By default only the types offered now
+        are listed; send `include=unavailable` to list every type, with
+        `offered: false` and `price_per_hour_dzd: null` for the types not
+        offered now. Every item of the list is on one page.
+      tags: [Compute catalog]
+      security:
+        - ComputeKeyAuth: []
+      parameters:
+        - name: include
+          in: query
+          required: false
+          description: >
+            `unavailable` also lists the types that are not offered now. A
+            comma-separated list or a repeated parameter is accepted; any other
+            value answers 400 `validation_error`.
+          schema:
+            type: string
+            enum: [unavailable]
+      responses:
+        '200':
+          description: The GPU types.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeGpuTypeList'
+        '400':
+          description: The `include` value is not accepted.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  $ref: '#/components/examples/ComputeErrorIncludeValue'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503': { $ref: '#/components/responses/ComputeTemporarilyUnavailable' }
+
+  /v1/compute/cpu-types:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    get:
+      operationId: listComputeCpuTypes
+      summary: List CPU types
+      description: >
+        Returns the CPU types you can deploy, with their availability, the
+        countries where they can be placed, the memory per vCPU and the sizes
+        you can create (`sizes[].vcpu_count`), each with its price per hour. By
+        default only the types offered now are listed; send
+        `include=unavailable` to list every type, with `offered: false`, an
+        empty `sizes` and null prices for the types not offered now. Every item
+        of the list is on one page.
+      tags: [Compute catalog]
+      security:
+        - ComputeKeyAuth: []
+      parameters:
+        - name: include
+          in: query
+          required: false
+          description: >
+            `unavailable` also lists the types that are not offered now. A
+            comma-separated list or a repeated parameter is accepted; any other
+            value answers 400 `validation_error`.
+          schema:
+            type: string
+            enum: [unavailable]
+      responses:
+        '200':
+          description: The CPU types.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeCpuTypeList'
+        '400':
+          description: The `include` value is not accepted.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  $ref: '#/components/examples/ComputeErrorIncludeValue'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503': { $ref: '#/components/responses/ComputeTemporarilyUnavailable' }
+
+  /v1/compute/regions:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    get:
+      operationId: listComputeRegions
+      summary: List regions
+      description: >
+        Returns the regions where instances and network volumes can be placed:
+        the region id to send as `region` when you create a network volume, its
+        name and country, the network volume types it offers, and whether it
+        offers S3-compatible access. Every item of the list is on one page.
+      tags: [Compute catalog]
+      security:
+        - ComputeKeyAuth: []
+      responses:
+        '200':
+          description: The regions.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeRegionList'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503': { $ref: '#/components/responses/ComputeTemporarilyUnavailable' }
+
+  /v1/compute/templates:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    get:
+      operationId: listComputeTemplates
+      summary: List templates
+      description: >
+        Returns the templates an instance can start with: GPU templates by
+        default, or CPU templates with `type=cpu`. Send `gpu_type` to see, on
+        each GPU template, whether it is `compatible` with that GPU type and,
+        when it is not, the `reason`. Use a template's `id` as `template` when
+        you create an instance. CPU templates always offer SSH, Jupyter and a
+        web page, and list no `image` and no `ports`. Every item of the list is
+        on one page.
+      tags: [Compute catalog]
+      security:
+        - ComputeKeyAuth: []
+      parameters:
+        - name: type
+          in: query
+          required: false
+          description: '`gpu` (the default) or `cpu`.'
+          schema:
+            type: string
+            enum: [gpu, cpu]
+        - name: gpu_type
+          in: query
+          required: false
+          description: >
+            A GPU type id from `GET /v1/compute/gpu-types`. Accepted with
+            `type=gpu` only. A type that is not listed answers 400
+            `invalid_gpu`.
+          schema:
+            $ref: '#/components/schemas/ComputeTypeId'
+      responses:
+        '200':
+          description: The templates.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeTemplateList'
+        '400':
+          description: >
+            A query parameter is not accepted (`validation_error`), or the GPU
+            type is not listed (`invalid_gpu`).
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  $ref: '#/components/examples/ComputeErrorTemplateType'
+                invalid_gpu:
+                  $ref: '#/components/examples/ComputeErrorInvalidGpu'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503': { $ref: '#/components/responses/ComputeTemporarilyUnavailable' }
+
+  /v1/compute/quotes:
+    description: >
+      `OPTIONS` answers 204 with an `Allow` header. Any other method answers
+      405 with `error.code` `method_not_allowed` and an `Allow` header.
+    post:
+      operationId: createComputeQuote
+      summary: Get a quote
+      description: >
+        Returns the prices of a GPU instance, a CPU instance or a network
+        volume configuration, as the dashboard shows them. Nothing is created
+        and nothing is reserved. Prices can change: get a quote right before
+        you create. Every `_dzd` figure of the answer has at most 6 decimals.
+        The body is strict: a field that is not listed answers 400
+        `validation_error`.
+      tags: [Compute catalog]
+      security:
+        - ComputeKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComputeQuoteRequest'
+            examples:
+              gpu:
+                summary: A GPU instance
+                value:
+                  type: gpu
+                  gpu_type: <gpu type id from /v1/compute/gpu-types>
+                  gpu_count: 1
+                  container_disk_gb: <container disk size in GB>
+              cpu:
+                summary: A CPU instance
+                value:
+                  type: cpu
+                  cpu_type: <cpu type id from /v1/compute/cpu-types>
+                  vcpu_count: <one of the sizes of that CPU type>
+                  container_disk_gb: <container disk size in GB>
+              volume:
+                summary: A network volume
+                value:
+                  type: volume
+                  size_gb: <volume size in GB>
+                  volume_type: standard
+      responses:
+        '200':
+          description: The quote.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeQuote'
+        '400':
+          description: >
+            The body is not accepted, or the configuration is not offered now
+            (`validation_error`), or the GPU type is not listed (`invalid_gpu`).
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                body_not_accepted:
+                  $ref: '#/components/examples/ComputeErrorQuoteBody'
+                not_offered:
+                  $ref: '#/components/examples/ComputeErrorQuoteNotOffered'
+                invalid_gpu:
+                  $ref: '#/components/examples/ComputeErrorInvalidGpu'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbiddenWrite' }
+        '413': { $ref: '#/components/responses/ComputePayloadTooLarge' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503': { $ref: '#/components/responses/ComputeTemporarilyUnavailable' }
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Compute API: limits and usage
+  # ─────────────────────────────────────────────────────────────────────────
+  /v1/compute/limits:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    get:
+      operationId: getComputeLimits
+      summary: Get limits and readiness
+      description: >
+        Returns what your account can create now: the live instance and
+        network volume limits and counts, whether the compute data terms are
+        accepted and which countries they cover, whether the first top-up is
+        done, whether new compute is restricted on the account, the balance,
+        and whether an SSH public key is saved. Check it before a create: each
+        `false` matches a refusal the create would answer.
+      tags: [Compute usage]
+      security:
+        - ComputeKeyAuth: []
+      responses:
+        '200':
+          description: The limits and readiness of the account.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeLimits'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503': { $ref: '#/components/responses/ComputeTemporarilyUnavailable' }
+
+  /v1/compute/usage:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    get:
+      operationId: getComputeUsage
+      summary: Get usage totals
+      description: >
+        Returns your compute charges and credits for a period, per day or per
+        month, and their totals: GPU, CPU and network volume amounts, credits,
+        and the running and stopped seconds. Amounts are strings with 6
+        decimals. Without `start_time` and `end_time`, the default period
+        applies; the longest period is given in the `invalid_date_range`
+        message.
+      tags: [Compute usage]
+      security:
+        - ComputeKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ComputeStartTime'
+        - $ref: '#/components/parameters/ComputeEndTime'
+        - name: granularity
+          in: query
+          required: false
+          description: '`day` or `month`.'
+          schema:
+            type: string
+            enum: [day, month]
+        - name: type
+          in: query
+          required: false
+          description: '`gpu`, `cpu`, `volume` or `all`.'
+          schema:
+            type: string
+            enum: [gpu, cpu, volume, all]
+      responses:
+        '200':
+          description: The usage totals.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeUsageTotals'
+        '400':
+          description: >
+            A query parameter is not accepted (`validation_error`), or the
+            period is not valid (`invalid_date_range`).
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  $ref: '#/components/examples/ComputeErrorUnixTime'
+                invalid_date_range:
+                  $ref: '#/components/examples/ComputeErrorInvalidDateRange'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503': { $ref: '#/components/responses/ComputeUsageUnavailable' }
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Compute API: instances
+  # ─────────────────────────────────────────────────────────────────────────
+  /v1/compute/instances:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    get:
+      operationId: listComputeInstances
+      summary: List instances
+      description: >
+        Returns your GPU and CPU instances, newest first, one page at a time.
+        Send `after` with the `last_id` of a page to get the next, older page;
+        send `before` with the `first_id` of a page to get the newer one.
+        `has_more` is in the direction you travel.
+      tags: [Compute instances]
+      security:
+        - ComputeKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ComputeLimit'
+        - name: after
+          in: query
+          required: false
+          description: An instance id. Returns the instances older than it. Not with `before`.
+          schema:
+            $ref: '#/components/schemas/ComputeInstanceId'
+        - name: before
+          in: query
+          required: false
+          description: An instance id. Returns the instances newer than it. Not with `after`.
+          schema:
+            $ref: '#/components/schemas/ComputeInstanceId'
+        - name: type
+          in: query
+          required: false
+          description: '`gpu` or `cpu`.'
+          schema:
+            type: string
+            enum: [gpu, cpu]
+        - name: status
+          in: query
+          required: false
+          description: >
+            One instance status. `stopping` is not a filter: an instance that
+            is stopping is listed as `stopped`.
+          schema:
+            $ref: '#/components/schemas/ComputeInstanceStatusFilter'
+      responses:
+        '200':
+          description: One page of instances.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeInstanceList'
+        '400':
+          description: >
+            A query parameter is not accepted (`validation_error`), or the
+            cursor is not an instance of this list (`invalid_cursor`).
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  $ref: '#/components/examples/ComputeErrorStoppingFilter'
+                invalid_cursor:
+                  $ref: '#/components/examples/ComputeErrorInvalidCursor'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+    post:
+      operationId: createComputeInstance
+      summary: Create an instance
+      description: >
+        Creates a GPU or a CPU instance and starts it. The answer is 201 with
+        the instance, usually `pending`, and its sign-in `credential` with the
+        `secret`; read the credential again later with
+        `GET /v1/compute/instances/{id}/credentials`. Poll
+        `GET /v1/compute/instances/{id}` until the status is `running`.
+
+
+        Send an `Idempotency-Key` header. If the answer does not reach you
+        (a timeout, a dropped connection, a 5xx), send the same request again
+        with the same key: you get the answer of the first request, with
+        `Idempotent-Replayed: true`, and never a second instance. While the
+        first request still runs, the answer is 409 `duplicate_request`; retry
+        a moment later with the same key. When the first request created the
+        instance but could not finish its answer, a retry with the same key
+        is answered 409 at first, then, after a while, as a replay (201 with
+        `Idempotent-Replayed: true`). The same key with a different body
+        answers 422 `idempotency_key_reused`. A refusal (4xx) does not keep
+        the key: fix the request and send it again with the same key.
+
+
+        The account needs the compute data terms accepted for the country
+        where the instance is placed, a first top-up, and a balance that
+        covers one hour of the configuration (`first_hour_hold_dzd` of
+        `POST /v1/compute/quotes`). Check `GET /v1/compute/limits` first. The
+        SSH public key saved in your account settings is used for SSH. The
+        compute price is fixed when the instance is created; the disk prices
+        follow the current rates. The body is strict: a field that is not
+        listed for the instance type answers 400 `validation_error`.
+      tags: [Compute instances]
+      security:
+        - ComputeKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ComputeIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComputeInstanceCreateRequest'
+            examples:
+              cpu:
+                summary: A CPU instance
+                value:
+                  type: cpu
+                  name: data-prep
+                  cpu_type: <cpu type id from /v1/compute/cpu-types>
+                  vcpu_count: <one of the sizes of that CPU type>
+              gpu:
+                summary: A GPU instance
+                value:
+                  type: gpu
+                  name: train-01
+                  gpu_type: <gpu type id from /v1/compute/gpu-types>
+                  gpu_count: 1
+                  template: <template id from /v1/compute/templates>
+      responses:
+        '201':
+          description: >
+            The instance was created, or this is the replayed answer of an
+            earlier request with the same `Idempotency-Key`
+            (`Idempotent-Replayed: true`). A replayed answer carries the
+            `X-RateLimit-*` headers of the `read` class.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            Idempotent-Replayed: { $ref: '#/components/headers/ComputeIdempotentReplayed' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeCreatedInstance'
+        '400':
+          description: >
+            The request is not accepted. Fix it before you send it again.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                idempotency_key_required:
+                  $ref: '#/components/examples/ComputeErrorIdempotencyKeyInstance'
+                validation_error:
+                  $ref: '#/components/examples/ComputeErrorCreateFields'
+                unknown_field:
+                  $ref: '#/components/examples/ComputeErrorCreateUnknownField'
+                volume_disk_with_network_volume:
+                  $ref: '#/components/examples/ComputeErrorVolumeDiskWithNetworkVolume'
+                invalid_gpu:
+                  $ref: '#/components/examples/ComputeErrorInvalidGpu'
+                invalid_flavor:
+                  $ref: '#/components/examples/ComputeErrorInvalidFlavor'
+                invalid_vcpu_count:
+                  $ref: '#/components/examples/ComputeErrorInvalidVcpuCount'
+                invalid_template:
+                  $ref: '#/components/examples/ComputeErrorInvalidTemplate'
+                template_not_compatible:
+                  $ref: '#/components/examples/ComputeErrorTemplateNotCompatible'
+                template_gpu_count:
+                  $ref: '#/components/examples/ComputeErrorTemplateGpuCount'
+                invalid_template_input:
+                  $ref: '#/components/examples/ComputeErrorInvalidTemplateInput'
+                invalid_request:
+                  $ref: '#/components/examples/ComputeErrorGpuCountAboveMax'
+                invalid_ssh_public_key:
+                  $ref: '#/components/examples/ComputeErrorInvalidSshPublicKey'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '402':
+          description: >
+            The account cannot start compute now: the first top-up is not done
+            (`compute_top_up_required`), or the balance does not cover one hour
+            of this configuration (`insufficient_balance`). Add funds, then
+            send the request again.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                compute_top_up_required:
+                  $ref: '#/components/examples/ComputeErrorTopUpRequired'
+                insufficient_balance:
+                  $ref: '#/components/examples/ComputeErrorFirstHour'
+        '403':
+          description: >
+            The key or the account cannot create this instance. Besides the
+            key refusals: `compute_consent_required` when the compute data
+            terms are not accepted, or do not cover the country where the
+            instance would be placed (accept them in the DEVUP AI dashboard,
+            then send the same request again); `compute_access_restricted`
+            when new compute is not available on the account;
+            `compute_instance_limit_reached` when the account has reached its
+            limit of live instances; `forbidden_origin` when the request
+            carries a cookie (call the API from a server, without cookies).
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                compute_key_required:
+                  $ref: '#/components/examples/ComputeErrorKeyRequired'
+                compute_scope_insufficient:
+                  $ref: '#/components/examples/ComputeErrorScopeWrite'
+                account_suspended:
+                  $ref: '#/components/examples/ComputeErrorAccountSuspended'
+                compute_consent_required:
+                  $ref: '#/components/examples/ComputeErrorConsentRequired'
+                compute_access_restricted:
+                  $ref: '#/components/examples/ComputeErrorAccessRestricted'
+                compute_instance_limit_reached:
+                  $ref: '#/components/examples/ComputeErrorInstanceLimitCreate'
+                forbidden_origin:
+                  $ref: '#/components/examples/ComputeErrorForbiddenOrigin'
+        '404':
+          description: The `network_volume` is not one of your network volumes.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                network_volume_not_found:
+                  $ref: '#/components/examples/ComputeErrorVolumeNotFound'
+        '409':
+          description: >
+            `duplicate_request`: a request with this `Idempotency-Key` is still
+            in progress; retry a moment later with the same key.
+            `insufficient_capacity`: this configuration is not available right
+            now. `instance_terminated`: the instance ended before it started;
+            it is not billed. A `duplicate_request` answer carries the
+            `X-RateLimit-*` headers of the `read` class.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                in_progress:
+                  $ref: '#/components/examples/ComputeErrorIdempotencyInProgress'
+                recent_request:
+                  $ref: '#/components/examples/ComputeErrorRecentRequest'
+                insufficient_capacity:
+                  $ref: '#/components/examples/ComputeErrorInsufficientCapacity'
+                instance_terminated:
+                  $ref: '#/components/examples/ComputeErrorInstanceTerminated'
+        '413': { $ref: '#/components/responses/ComputePayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ComputeIdempotencyKeyReused' }
+        '429':
+          description: >
+            `rate_limit_exceeded`: a rate limit is reached (see
+            `ComputeRateLimited`). `concurrency_limit_exceeded`: another start
+            for this account is in progress; try again in a moment.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            Retry-After: { $ref: '#/components/headers/ComputeRetryAfter' }
+            retry-after-ms: { $ref: '#/components/headers/ComputeRetryAfterMs' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                rate_limit_exceeded:
+                  $ref: '#/components/examples/ComputeErrorRateLimit'
+                concurrency_limit_exceeded:
+                  $ref: '#/components/examples/ComputeErrorConcurrency'
+        '500':
+          description: >
+            The request did not complete. Send it again with the same
+            `Idempotency-Key`: an instance it created is returned, never
+            created twice. Or contact support with the request ID.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internal_error:
+                  $ref: '#/components/examples/ComputeErrorCreateNotCompleted'
+        '503':
+          description: >
+            `compute_temporarily_unavailable` or `service_unavailable`: try
+            again later. `out_of_stock`: this configuration is not available
+            right now; try another type, or try again later.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            Retry-After: { $ref: '#/components/headers/ComputeRetryAfter' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                compute_temporarily_unavailable:
+                  $ref: '#/components/examples/ComputeErrorTemporarilyUnavailable'
+                service_unavailable:
+                  $ref: '#/components/examples/ComputeErrorServiceUnavailable'
+                out_of_stock:
+                  $ref: '#/components/examples/ComputeErrorOutOfStockCreate'
+
+  /v1/compute/instances/{id}:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    parameters:
+      - $ref: '#/components/parameters/ComputeInstanceIdPath'
+    get:
+      operationId: getComputeInstance
+      summary: Get an instance
+      description: >
+        Returns the current state of one of your instances, with its
+        connection details while it is `running`. Poll this endpoint to see a
+        `pending` instance become `running`. `stopping` appears here only,
+        while a stopped CPU instance shuts down. An unknown id and another
+        account's id answer the same 404.
+      tags: [Compute instances]
+      security:
+        - ComputeKeyAuth: []
+      responses:
+        '200':
+          description: The instance.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeInstance'
+        '400': { $ref: '#/components/responses/ComputeInvalidInstanceId' }
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '404': { $ref: '#/components/responses/ComputeInstanceNotFound' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+    delete:
+      operationId: deleteComputeInstance
+      summary: Delete an instance
+      description: >
+        Terminates one of your instances. The answer is the instance, usually
+        `terminating`; it becomes `terminated` shortly after. Deleting an
+        instance that has already ended answers 200 with the instance
+        unchanged, so a retry is safe. The request body is not read.
+      tags: [Compute instances]
+      security:
+        - ComputeKeyAuth: []
+      responses:
+        '200':
+          description: The instance after the request.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeInstance'
+        '400': { $ref: '#/components/responses/ComputeInvalidInstanceId' }
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbiddenWrite' }
+        '404': { $ref: '#/components/responses/ComputeInstanceNotFound' }
+        '409': { $ref: '#/components/responses/ComputeInvalidInstanceState' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500':
+          description: >
+            The instance cannot be terminated right now and nothing was
+            changed; try again shortly. Any other request that did not
+            complete answers the general `internal_error` message.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                nothing_changed:
+                  $ref: '#/components/examples/ComputeErrorDeleteNothingChanged'
+                internal_error:
+                  $ref: '#/components/examples/ComputeErrorInternal'
+        '503': { $ref: '#/components/responses/ComputeActionUnavailable' }
+
+  /v1/compute/instances/{id}/stop:
+    description: >
+      `OPTIONS` answers 204 with an `Allow` header. Any other method answers
+      405 with `error.code` `method_not_allowed` and an `Allow` header.
+    parameters:
+      - $ref: '#/components/parameters/ComputeInstanceIdPath'
+    post:
+      operationId: stopComputeInstance
+      summary: Stop an instance
+      description: >
+        Stops one of your `running` instances. Its disks are kept, and it is
+        charged at its stopped price until you start or delete it. Stopping an
+        instance that is already `stopped` or `stopping` answers 200 with the
+        instance unchanged, so a retry is safe. A `pending` instance cannot be
+        stopped yet: wait until it is `running`. The request body is not read.
+      tags: [Compute instances]
+      security:
+        - ComputeKeyAuth: []
+      responses:
+        '200':
+          description: The instance after the request.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeInstance'
+        '400': { $ref: '#/components/responses/ComputeInvalidInstanceId' }
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbiddenWrite' }
+        '404': { $ref: '#/components/responses/ComputeInstanceNotFound' }
+        '409': { $ref: '#/components/responses/ComputeInvalidInstanceState' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503': { $ref: '#/components/responses/ComputeActionUnavailable' }
+
+  /v1/compute/instances/{id}/start:
+    description: >
+      `OPTIONS` answers 204 with an `Allow` header. Any other method answers
+      405 with `error.code` `method_not_allowed` and an `Allow` header.
+    parameters:
+      - $ref: '#/components/parameters/ComputeInstanceIdPath'
+    post:
+      operationId: startComputeInstance
+      summary: Start an instance
+      description: >
+        Starts one of your `stopped` instances. The answer is the instance,
+        usually `pending`; poll `GET /v1/compute/instances/{id}` until it is
+        `running`. The same account checks as a create apply (compute data
+        terms, first top-up, one hour of the configuration in the balance,
+        the live instance limit). Starting an instance that is `pending` or
+        `running` answers 200 with the instance unchanged, so a retry is safe.
+        The request body is not read.
+      tags: [Compute instances]
+      security:
+        - ComputeKeyAuth: []
+      responses:
+        '200':
+          description: The instance after the request.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeInstance'
+        '400': { $ref: '#/components/responses/ComputeInvalidInstanceId' }
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '402':
+          description: >
+            The first top-up is not done (`compute_top_up_required`), or the
+            balance does not cover one hour of this configuration
+            (`insufficient_balance`). Add funds, then send the request again.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                compute_top_up_required:
+                  $ref: '#/components/examples/ComputeErrorTopUpRequired'
+                insufficient_balance:
+                  $ref: '#/components/examples/ComputeErrorFirstHour'
+        '403':
+          description: >
+            Besides the key refusals: `compute_consent_required` when the
+            compute data terms are not accepted (accept them in the DEVUP AI
+            dashboard, then send the request again);
+            `compute_instance_limit_reached` when the account has reached its
+            limit of live instances; `forbidden_origin` when the request
+            carries a cookie.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                compute_key_required:
+                  $ref: '#/components/examples/ComputeErrorKeyRequired'
+                compute_scope_insufficient:
+                  $ref: '#/components/examples/ComputeErrorScopeWrite'
+                account_suspended:
+                  $ref: '#/components/examples/ComputeErrorAccountSuspended'
+                compute_consent_required:
+                  $ref: '#/components/examples/ComputeErrorConsentRequired'
+                compute_instance_limit_reached:
+                  $ref: '#/components/examples/ComputeErrorInstanceLimitStart'
+                forbidden_origin:
+                  $ref: '#/components/examples/ComputeErrorForbiddenOrigin'
+        '404': { $ref: '#/components/responses/ComputeInstanceNotFound' }
+        '409': { $ref: '#/components/responses/ComputeInvalidInstanceState' }
+        '429':
+          description: >
+            `rate_limit_exceeded`: a rate limit is reached (see
+            `ComputeRateLimited`). `concurrency_limit_exceeded`: another start
+            for this account is in progress; try again in a moment.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            Retry-After: { $ref: '#/components/headers/ComputeRetryAfter' }
+            retry-after-ms: { $ref: '#/components/headers/ComputeRetryAfterMs' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                rate_limit_exceeded:
+                  $ref: '#/components/examples/ComputeErrorRateLimit'
+                concurrency_limit_exceeded:
+                  $ref: '#/components/examples/ComputeErrorConcurrency'
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503':
+          description: >
+            `compute_temporarily_unavailable` or `service_unavailable`: try
+            again later. `out_of_stock`: the instance's type is not available
+            right now; availability can change, so try again later.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            Retry-After: { $ref: '#/components/headers/ComputeRetryAfter' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                compute_temporarily_unavailable:
+                  $ref: '#/components/examples/ComputeErrorTemporarilyUnavailable'
+                service_unavailable:
+                  $ref: '#/components/examples/ComputeErrorServiceUnavailable'
+                out_of_stock_gpu:
+                  $ref: '#/components/examples/ComputeErrorOutOfStockStartGpu'
+                out_of_stock_cpu:
+                  $ref: '#/components/examples/ComputeErrorOutOfStockStartCpu'
+
+  /v1/compute/instances/{id}/credentials:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    parameters:
+      - $ref: '#/components/parameters/ComputeInstanceIdPath'
+    get:
+      operationId: getComputeInstanceCredential
+      summary: Get an instance's credential
+      description: >
+        Returns the sign-in credential of one of your instances: its kind,
+        the login name when the kind has one, and the secret. It is available
+        while the instance is `pending`, `running`, `stopping` or `stopped`.
+        This endpoint needs instances **write** access, even though it is a
+        `GET`: a read-only key never reveals a credential. Every answer carries
+        `Cache-Control: no-store`; do not log or store the secret.
+      tags: [Compute instances]
+      security:
+        - ComputeKeyAuth: []
+      responses:
+        '200':
+          description: The credential.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            Cache-Control: { $ref: '#/components/headers/ComputeCacheControl' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeInstanceCredential'
+              example:
+                object: compute.instance_credential
+                instance_id: gpu_cm5q2x7k80000abcd12ef34
+                kind: jupyter
+                login: null
+                secret: <secret>
+        '400': { $ref: '#/components/responses/ComputeInvalidInstanceId' }
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '404':
+          description: >
+            `not_found`: the instance is not one of yours.
+            `credential_not_available`: the instance has no credential to show
+            (it has ended, or it has none).
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            Cache-Control: { $ref: '#/components/headers/ComputeCacheControl' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_found:
+                  $ref: '#/components/examples/ComputeErrorInstanceNotFound'
+                credential_not_available:
+                  $ref: '#/components/examples/ComputeErrorCredentialNotAvailable'
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503': { $ref: '#/components/responses/ComputeServiceUnavailable' }
+
+  /v1/compute/instances/{id}/charges:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    parameters:
+      - $ref: '#/components/parameters/ComputeInstanceIdPath'
+    get:
+      operationId: listComputeInstanceCharges
+      summary: List an instance's charges
+      description: >
+        Returns the charge and credit lines of one of your instances, newest
+        first, one page at a time: send `after` with the `last_id` of a page to
+        get the next one. Amounts are strings with 6 decimals. Without
+        `start_time` and `end_time`, the default period applies.
+      tags: [Compute usage]
+      security:
+        - ComputeKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ComputeStartTime'
+        - $ref: '#/components/parameters/ComputeEndTime'
+        - $ref: '#/components/parameters/ComputeLimit'
+        - name: after
+          in: query
+          required: false
+          description: >
+            A charge id. Returns the lines after it. `before` is not accepted
+            on this list.
+          schema:
+            $ref: '#/components/schemas/ComputeChargeId'
+      responses:
+        '200':
+          description: One page of charge lines.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeChargeList'
+        '400':
+          description: >
+            A query parameter or the instance id is not accepted
+            (`validation_error`), the cursor is not a line of this instance
+            (`invalid_cursor`), or the period is not valid
+            (`invalid_date_range`).
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  $ref: '#/components/examples/ComputeErrorChargesBefore'
+                invalid_instance_id:
+                  $ref: '#/components/examples/ComputeErrorInvalidInstanceId'
+                invalid_cursor:
+                  $ref: '#/components/examples/ComputeErrorInvalidCursor'
+                invalid_date_range:
+                  $ref: '#/components/examples/ComputeErrorInvalidDateRange'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '404': { $ref: '#/components/responses/ComputeInstanceNotFound' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503': { $ref: '#/components/responses/ComputeUsageUnavailable' }
+
+  /v1/compute/instances/{id}/load:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    parameters:
+      - $ref: '#/components/parameters/ComputeInstanceIdPath'
+    get:
+      operationId: getComputeInstanceLoad
+      summary: Get an instance's load
+      description: >
+        Returns the CPU, memory and GPU load of one of your instances over a
+        period, as points at 5-minute or 1-hour steps. Each value is a whole
+        percentage or null when no sample covers it. Without `start_time`
+        and `end_time`, the default period applies.
+      tags: [Compute usage]
+      security:
+        - ComputeKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ComputeStartTime'
+        - $ref: '#/components/parameters/ComputeEndTime'
+        - name: resolution
+          in: query
+          required: false
+          description: '`auto`, `5m` or `1h`. `auto` picks the step from the period.'
+          schema:
+            type: string
+            enum: [auto, 5m, 1h]
+      responses:
+        '200':
+          description: The load series.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeLoadSeries'
+        '400':
+          description: >
+            A query parameter or the instance id is not accepted
+            (`validation_error`), or the period is not valid
+            (`invalid_date_range`).
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  $ref: '#/components/examples/ComputeErrorResolution'
+                invalid_instance_id:
+                  $ref: '#/components/examples/ComputeErrorInvalidInstanceId'
+                invalid_date_range:
+                  $ref: '#/components/examples/ComputeErrorInvalidDateRange'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '404': { $ref: '#/components/responses/ComputeInstanceNotFound' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503': { $ref: '#/components/responses/ComputeUsageUnavailable' }
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Compute API: network volumes
+  # ─────────────────────────────────────────────────────────────────────────
+  /v1/compute/volumes:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    get:
+      operationId: listComputeVolumes
+      summary: List network volumes
+      description: >
+        Returns your network volumes, newest first, one page at a time. Send
+        `after` with the `last_id` of a page to get the next, older page; send
+        `before` with the `first_id` of a page to get the newer one.
+      tags: [Compute volumes]
+      security:
+        - ComputeKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ComputeLimit'
+        - name: after
+          in: query
+          required: false
+          description: A network volume id. Returns the volumes older than it. Not with `before`.
+          schema:
+            $ref: '#/components/schemas/ComputeVolumeId'
+        - name: before
+          in: query
+          required: false
+          description: A network volume id. Returns the volumes newer than it. Not with `after`.
+          schema:
+            $ref: '#/components/schemas/ComputeVolumeId'
+      responses:
+        '200':
+          description: One page of network volumes.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeVolumeList'
+        '400':
+          description: >
+            A query parameter is not accepted (`validation_error`), or the
+            cursor is not a volume of this list (`invalid_cursor`).
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  $ref: '#/components/examples/ComputeErrorAfterNotValid'
+                invalid_cursor:
+                  $ref: '#/components/examples/ComputeErrorInvalidCursor'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+    post:
+      operationId: createComputeVolume
+      summary: Create a network volume
+      description: >
+        Creates a network volume in a region from `GET /v1/compute/regions`.
+        Attach it to a new instance with `network_volume` in
+        `POST /v1/compute/instances`.
+
+
+        Send an `Idempotency-Key` header: the same rules as for
+        `POST /v1/compute/instances` apply (replay with
+        `Idempotent-Replayed: true`, 409 `duplicate_request` while the first
+        request runs, 422 `idempotency_key_reused` for another body). The
+        account needs the compute data terms accepted for the country of the
+        region, a first top-up, and a balance that covers one month of the
+        volume (`per_month_dzd` of `POST /v1/compute/quotes`). The body is
+        strict.
+      tags: [Compute volumes]
+      security:
+        - ComputeKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ComputeIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComputeVolumeCreateRequest'
+            example:
+              name: datasets
+              size_gb: <volume size in GB>
+              region: <region id from /v1/compute/regions>
+              volume_type: standard
+      responses:
+        '201':
+          description: >
+            The network volume was created, or this is the replayed answer of
+            an earlier request with the same `Idempotency-Key`
+            (`Idempotent-Replayed: true`). A replayed answer carries the
+            `X-RateLimit-*` headers of the `read` class.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            Idempotent-Replayed: { $ref: '#/components/headers/ComputeIdempotentReplayed' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeVolume'
+        '400':
+          description: >
+            The request is not accepted (`idempotency_key_required`,
+            `validation_error`, including a region or volume type that cannot
+            be used). Fix it before you send it again.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                idempotency_key_required:
+                  $ref: '#/components/examples/ComputeErrorIdempotencyKeyVolume'
+                validation_error:
+                  $ref: '#/components/examples/ComputeErrorVolumeBody'
+                size:
+                  $ref: '#/components/examples/ComputeErrorVolumeSize'
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '402':
+          description: >
+            The first top-up is not done (`compute_top_up_required`), or the
+            balance is not enough to create this volume
+            (`insufficient_balance`). Add funds, then send the request again.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                compute_top_up_required:
+                  $ref: '#/components/examples/ComputeErrorTopUpRequired'
+                below_one_month:
+                  $ref: '#/components/examples/ComputeErrorVolumeBalanceMonth'
+                not_above_zero:
+                  $ref: '#/components/examples/ComputeErrorVolumeBalanceZero'
+        '403':
+          description: >
+            Besides the key refusals: `compute_consent_required` when the
+            compute data terms are not accepted, or do not cover the region's
+            country (accept them in the DEVUP AI dashboard, then send the same
+            request again); `compute_access_restricted` when new compute is not
+            available on the account; `compute_volume_limit_reached` when the
+            account has reached its network volume limit; `forbidden_origin`
+            when the request carries a cookie.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                compute_key_required:
+                  $ref: '#/components/examples/ComputeErrorKeyRequired'
+                compute_scope_insufficient:
+                  $ref: '#/components/examples/ComputeErrorScopeWrite'
+                account_suspended:
+                  $ref: '#/components/examples/ComputeErrorAccountSuspended'
+                compute_consent_required:
+                  $ref: '#/components/examples/ComputeErrorConsentRequired'
+                compute_access_restricted:
+                  $ref: '#/components/examples/ComputeErrorAccessRestricted'
+                compute_volume_limit_reached:
+                  $ref: '#/components/examples/ComputeErrorVolumeLimit'
+                forbidden_origin:
+                  $ref: '#/components/examples/ComputeErrorForbiddenOrigin'
+        '409':
+          description: >
+            `duplicate_request`: a request with this `Idempotency-Key` is still
+            in progress; retry a moment later with the same key. This answer
+            carries the `X-RateLimit-*` headers of the `read` class.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                in_progress:
+                  $ref: '#/components/examples/ComputeErrorIdempotencyInProgress'
+        '413': { $ref: '#/components/responses/ComputePayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ComputeIdempotencyKeyReused' }
+        '429':
+          description: >
+            `rate_limit_exceeded`: a rate limit is reached (see
+            `ComputeRateLimited`). `concurrency_limit_exceeded`: another start
+            for this account is in progress; try again in a moment.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            Retry-After: { $ref: '#/components/headers/ComputeRetryAfter' }
+            retry-after-ms: { $ref: '#/components/headers/ComputeRetryAfterMs' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                rate_limit_exceeded:
+                  $ref: '#/components/examples/ComputeErrorRateLimit'
+                concurrency_limit_exceeded:
+                  $ref: '#/components/examples/ComputeErrorConcurrency'
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503':
+          description: >
+            `compute_temporarily_unavailable` or `service_unavailable`: try
+            again later.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            Retry-After: { $ref: '#/components/headers/ComputeRetryAfter' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                compute_temporarily_unavailable:
+                  $ref: '#/components/examples/ComputeErrorTemporarilyUnavailable'
+                service_unavailable:
+                  $ref: '#/components/examples/ComputeErrorServiceUnavailable'
+
+  /v1/compute/volumes/{id}:
+    description: >
+      `HEAD` answers as `GET` without a body. `OPTIONS` answers 204 with an
+      `Allow` header. Any other method answers 405 with `error.code`
+      `method_not_allowed` and an `Allow` header.
+    parameters:
+      - $ref: '#/components/parameters/ComputeVolumeIdPath'
+    get:
+      operationId: getComputeVolume
+      summary: Get a network volume
+      description: >
+        Returns one of your network volumes. An unknown id and another
+        account's id answer the same 404.
+      tags: [Compute volumes]
+      security:
+        - ComputeKeyAuth: []
+      responses:
+        '200':
+          description: The network volume.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeVolume'
+        '400': { $ref: '#/components/responses/ComputeInvalidVolumeId' }
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbidden' }
+        '404': { $ref: '#/components/responses/ComputeVolumeNotFound' }
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+    delete:
+      operationId: deleteComputeVolume
+      summary: Delete a network volume
+      description: >
+        Deletes one of your network volumes and its data. A volume used by an
+        instance cannot be deleted: terminate the instance first. Deleting a
+        volume again answers 404.
+      tags: [Compute volumes]
+      security:
+        - ComputeKeyAuth: []
+      responses:
+        '200':
+          description: The network volume was deleted.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+            x-client-request-id: { $ref: '#/components/headers/XClientRequestId' }
+            X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+            X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+            X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeVolumeDeleted'
+              example:
+                id: vol_3b1f7c2e-8d4a-4f6b-9e2a-5c7d1e0f9a8b
+                object: compute.volume
+                deleted: true
+        '400': { $ref: '#/components/responses/ComputeInvalidVolumeId' }
+        '401': { $ref: '#/components/responses/ComputeUnauthorized' }
+        '403': { $ref: '#/components/responses/ComputeForbiddenWrite' }
+        '404': { $ref: '#/components/responses/ComputeVolumeNotFound' }
+        '409':
+          description: The network volume is used by an instance. Terminate the instance, then delete the volume.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                network_volume_in_use:
+                  $ref: '#/components/examples/ComputeErrorVolumeInUse'
+        '429': { $ref: '#/components/responses/ComputeRateLimited' }
+        '500': { $ref: '#/components/responses/ComputeInternalError' }
+        '503':
+          description: The network volume cannot be deleted right now. It is kept as it is; try again shortly.
+          headers:
+            x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                compute_temporarily_unavailable:
+                  $ref: '#/components/examples/ComputeErrorVolumeNotDeletedNow'
+
 # ---------------------------------------------------------------------------
 # Webhooks
 # ---------------------------------------------------------------------------
@@ -3787,6 +5354,11 @@ components:
         `POST /anthropic/v1/messages`. When both `Authorization` and `x-api-key`
         are sent, `Authorization` is used, except on `POST /anthropic/v1/messages`,
         where `x-api-key` is used.
+    ComputeKeyAuth:
+      type: http
+      scheme: bearer
+      description: >
+        A compute API key (`sk-devup-compute-…`), created in the dashboard under Cloud Compute → API keys. Model API keys are refused on these endpoints, and compute keys are refused on every other endpoint.
 
   # ─────────────────────────────────────────────────────────────────────────
   # Shared response headers
@@ -3872,6 +5444,64 @@ components:
       schema:
         type: integer
         minimum: 0
+    ComputeRequestId:
+      description: >
+        DEVUP's unique identifier for this request (it starts with `req_`).
+        Returned on every compute API answer, success or error. Quote it when
+        you contact support.
+      schema:
+        type: string
+        pattern: '^req_[0-9a-f]{32}$'
+        example: req_3f9a1c07b2e64d58a0c9e1f4b7d2a6c3
+    ComputeIdempotentReplayed:
+      description: >
+        `true` when this answer is the stored answer of an earlier request with
+        the same `Idempotency-Key` and the same body. Absent on a first answer.
+      schema:
+        type: string
+        enum: ['true']
+    ComputeRateLimitLimit:
+      description: >
+        The number of requests of this endpoint's rate class allowed for your
+        account in the current window. The classes and how to pace retries are
+        described at
+        https://docs.devupai.com/docs/compute/api/idempotency-and-retries.
+      schema:
+        type: integer
+        minimum: 0
+    ComputeRateLimitRemaining:
+      description: >
+        The requests of this endpoint's rate class left for your account in the
+        current window.
+      schema:
+        type: integer
+        minimum: 0
+    ComputeRateLimitReset:
+      description: >
+        Unix time in milliseconds when the current window of this endpoint's
+        rate class resets.
+      schema:
+        type: integer
+        minimum: 0
+    ComputeRetryAfter:
+      description: >
+        Seconds to wait before you send the request again.
+      schema:
+        type: integer
+        minimum: 0
+    ComputeRetryAfterMs:
+      description: >
+        Milliseconds to wait before you send the request again.
+      schema:
+        type: integer
+        minimum: 0
+    ComputeCacheControl:
+      description: >
+        Always `no-store`: do not cache or store this answer. Every compute API
+        answer carries it; on a credential it matters most.
+      schema:
+        type: string
+        enum: [no-store]
 
   # ─────────────────────────────────────────────────────────────────────────
   # Shared response refs
@@ -4290,6 +5920,812 @@ components:
                   message: "The requested model is temporarily unavailable. Retry shortly."
                   type: devup_error
                   code: model_unavailable
+
+    # ── Compute API ──
+    ComputeUnauthorized:
+      description: >
+        No API key was sent (`missing_api_key`), or the compute API key is not
+        valid or is switched off (`invalid_api_key`).
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            missing_api_key:
+              $ref: '#/components/examples/ComputeErrorMissingKey'
+            invalid_api_key:
+              $ref: '#/components/examples/ComputeErrorInvalidKey'
+    ComputeForbidden:
+      description: >
+        `compute_key_required`: the key is not a compute API key (a model API
+        key, for example). `compute_scope_insufficient`: the key does not have
+        the access this endpoint needs; the message names the access level and
+        the area. `account_suspended`: the account is suspended.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            compute_key_required:
+              $ref: '#/components/examples/ComputeErrorKeyRequired'
+            compute_scope_insufficient:
+              $ref: '#/components/examples/ComputeErrorScopeRead'
+            account_suspended:
+              $ref: '#/components/examples/ComputeErrorAccountSuspended'
+    ComputeForbiddenWrite:
+      description: >
+        `compute_key_required`: the key is not a compute API key.
+        `compute_scope_insufficient`: the key does not have the access this
+        endpoint needs; the message names the access level and the area.
+        `account_suspended`: the account is suspended. `forbidden_origin`: the
+        request carries a cookie; call the compute API from a server, with a
+        compute API key and no cookies.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            compute_key_required:
+              $ref: '#/components/examples/ComputeErrorKeyRequired'
+            compute_scope_insufficient:
+              $ref: '#/components/examples/ComputeErrorScopeWrite'
+            account_suspended:
+              $ref: '#/components/examples/ComputeErrorAccountSuspended'
+            forbidden_origin:
+              $ref: '#/components/examples/ComputeErrorForbiddenOrigin'
+    ComputeRateLimited:
+      description: >
+        A rate limit is reached. Each compute endpoint belongs to a rate class
+        whose current state is in the `X-RateLimit-*` headers of every answer.
+        A limit per network address also applies before the key is checked;
+        its 429 carries its own `X-RateLimit-*` headers. Wait for
+        `Retry-After`, then send the request again; see
+        https://docs.devupai.com/docs/compute/api/idempotency-and-retries.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+        Retry-After: { $ref: '#/components/headers/ComputeRetryAfter' }
+        retry-after-ms: { $ref: '#/components/headers/ComputeRetryAfterMs' }
+        X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+        X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+        X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            rate_limit_exceeded:
+              $ref: '#/components/examples/ComputeErrorRateLimit'
+    ComputeInternalError:
+      description: >
+        The request could not be completed. Try again later, or contact support
+        with the `x-request-id`.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            internal_error:
+              $ref: '#/components/examples/ComputeErrorInternal'
+    ComputeTemporarilyUnavailable:
+      description: Compute is temporarily unavailable. Try again later.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            compute_temporarily_unavailable:
+              $ref: '#/components/examples/ComputeErrorTemporarilyUnavailable'
+    ComputeServiceUnavailable:
+      description: >
+        Requests of this kind are paused for a few seconds. Send the request
+        again after the delay in `Retry-After`.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+        Retry-After: { $ref: '#/components/headers/ComputeRetryAfter' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            service_unavailable:
+              $ref: '#/components/examples/ComputeErrorServiceUnavailable'
+    ComputeActionUnavailable:
+      description: >
+        `compute_temporarily_unavailable` or `service_unavailable`: the action
+        cannot be made right now. Try again later (after `Retry-After` when the
+        answer carries it).
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+        Retry-After: { $ref: '#/components/headers/ComputeRetryAfter' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            compute_temporarily_unavailable:
+              $ref: '#/components/examples/ComputeErrorTemporarilyUnavailable'
+            service_unavailable:
+              $ref: '#/components/examples/ComputeErrorServiceUnavailable'
+    ComputeUsageUnavailable:
+      description: >
+        `compute_usage_unavailable`, with the message "Compute usage is not
+        available right now. Try again shortly.": compute usage cannot be read
+        right now; try again shortly. `service_unavailable`: requests of this
+        kind are paused for a few seconds; send the request again after
+        `Retry-After`.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+        Retry-After: { $ref: '#/components/headers/ComputeRetryAfter' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            service_unavailable:
+              $ref: '#/components/examples/ComputeErrorServiceUnavailable'
+    ComputeInvalidInstanceId:
+      description: The instance id is not valid. Instance ids start with `gpu_` or `cpu_`.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            validation_error:
+              $ref: '#/components/examples/ComputeErrorInvalidInstanceId'
+    ComputeInvalidVolumeId:
+      description: The network volume id is not valid. Network volume ids start with `vol_`.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            validation_error:
+              $ref: '#/components/examples/ComputeErrorInvalidVolumeId'
+    ComputeInstanceNotFound:
+      description: >
+        The instance is not one of yours. An unknown id and another account's
+        id answer the same.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            not_found:
+              $ref: '#/components/examples/ComputeErrorInstanceNotFound'
+    ComputeVolumeNotFound:
+      description: >
+        The network volume is not one of yours. An unknown id and another
+        account's id answer the same.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            network_volume_not_found:
+              $ref: '#/components/examples/ComputeErrorVolumeNotFound'
+    ComputeInvalidInstanceState:
+      description: >
+        The instance's status does not allow this action. Retrieve the
+        instance, then act on its current status.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            status_changed:
+              $ref: '#/components/examples/ComputeErrorStateChanged'
+            stop_pending:
+              $ref: '#/components/examples/ComputeErrorStopPending'
+            stop_status:
+              $ref: '#/components/examples/ComputeErrorStopStatus'
+            start_status:
+              $ref: '#/components/examples/ComputeErrorStartStatus'
+    ComputePayloadTooLarge:
+      description: The request body is larger than the accepted size. Nothing is created.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            payload_too_large:
+              $ref: '#/components/examples/ComputeErrorPayloadTooLarge'
+    ComputeIdempotencyKeyReused:
+      description: >
+        This `Idempotency-Key` was already used with a different request body.
+        Use a new key for a new request. This answer carries the
+        `X-RateLimit-*` headers of the `read` class.
+      headers:
+        x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
+        X-RateLimit-Limit: { $ref: '#/components/headers/ComputeRateLimitLimit' }
+        X-RateLimit-Remaining: { $ref: '#/components/headers/ComputeRateLimitRemaining' }
+        X-RateLimit-Reset: { $ref: '#/components/headers/ComputeRateLimitReset' }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            idempotency_key_reused:
+              $ref: '#/components/examples/ComputeErrorIdempotencyKeyReused'
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Compute API: shared parameters
+  # ─────────────────────────────────────────────────────────────────────────
+  parameters:
+    ComputeIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >
+        A value you choose for this create: 1 to 128 letters, digits, `_` or
+        `-`. Use a new value for each new instance or volume, and the same
+        value when you send the same request again after an answer that did
+        not reach you. A missing or malformed value answers 400
+        `idempotency_key_required`.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{1,128}$'
+      example: REPLACE-WITH-A-NEW-UUID-PER-CREATE
+    ComputeInstanceIdPath:
+      name: id
+      in: path
+      required: true
+      description: The instance id, as returned by the create or the list.
+      schema:
+        $ref: '#/components/schemas/ComputeInstanceId'
+    ComputeVolumeIdPath:
+      name: id
+      in: path
+      required: true
+      description: The network volume id, as returned by the create or the list.
+      schema:
+        $ref: '#/components/schemas/ComputeVolumeId'
+    ComputeLimit:
+      name: limit
+      in: query
+      required: false
+      description: The number of items of one page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    ComputeStartTime:
+      name: start_time
+      in: query
+      required: false
+      description: >
+        The start of the period, as a Unix time in seconds. Send it with
+        `end_time`.
+      schema:
+        type: string
+        pattern: '^\d{1,12}$'
+    ComputeEndTime:
+      name: end_time
+      in: query
+      required: false
+      description: >
+        The end of the period, as a Unix time in seconds. Send it with
+        `start_time`.
+      schema:
+        type: string
+        pattern: '^\d{1,12}$'
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Compute API: error examples (the shared DEVUP error object)
+  # ─────────────────────────────────────────────────────────────────────────
+  examples:
+    ComputeErrorMissingKey:
+      summary: No API key
+      value:
+        error:
+          message: "Provide your API key as: Authorization: Bearer sk-devup-..., or in the x-api-key header."
+          type: devup_error
+          code: missing_api_key
+    ComputeErrorInvalidKey:
+      summary: Key not valid
+      value:
+        error:
+          message: The API key provided is invalid or has been deactivated.
+          type: devup_error
+          code: invalid_api_key
+    ComputeErrorKeyRequired:
+      summary: Not a compute API key
+      value:
+        error:
+          message: This endpoint accepts compute API keys (sk-devup-compute-...) only.
+          type: devup_error
+          code: compute_key_required
+    ComputeErrorScopeRead:
+      summary: Read access missing
+      value:
+        error:
+          message: This key does not have read access to instances.
+          type: devup_error
+          code: compute_scope_insufficient
+    ComputeErrorScopeWrite:
+      summary: Write access missing
+      value:
+        error:
+          message: This key does not have write access to instances.
+          type: devup_error
+          code: compute_scope_insufficient
+    ComputeErrorAccountSuspended:
+      summary: Account suspended
+      value:
+        error:
+          message: Account suspended. Contact support.
+          type: devup_error
+          code: account_suspended
+    ComputeErrorForbiddenOrigin:
+      summary: Request with a cookie
+      value:
+        error:
+          message: This request is accepted from the DEVUP AI dashboard. Make the change from the dashboard.
+          type: devup_error
+          code: forbidden_origin
+    ComputeErrorRateLimit:
+      summary: Rate limit reached
+      value:
+        error:
+          message: Rate limit exceeded. Please slow down your requests and try again shortly.
+          type: devup_error
+          code: rate_limit_exceeded
+    ComputeErrorConcurrency:
+      summary: Another start in progress
+      value:
+        error:
+          message: Another start for this account is in progress. Try again in a moment.
+          type: devup_error
+          code: concurrency_limit_exceeded
+    ComputeErrorInternal:
+      summary: Not completed
+      value:
+        error:
+          message: The request could not be completed. Try again later.
+          type: devup_error
+          code: internal_error
+    ComputeErrorCreateNotCompleted:
+      summary: Create not completed
+      value:
+        error:
+          message: The request did not complete. Send it again with the same Idempotency-Key, or contact support with the request ID.
+          type: devup_error
+          code: internal_error
+    ComputeErrorTemporarilyUnavailable:
+      summary: Compute temporarily unavailable
+      value:
+        error:
+          message: Compute is temporarily unavailable. Try again later.
+          type: devup_error
+          code: compute_temporarily_unavailable
+    ComputeErrorServiceUnavailable:
+      summary: Paused for a few seconds
+      value:
+        error:
+          message: Requests are paused for a few seconds. Retry after the delay in the Retry-After header.
+          type: devup_error
+          code: service_unavailable
+    ComputeErrorPayloadTooLarge:
+      summary: Body too large
+      value:
+        error:
+          message: The request body exceeds the limit of {limit}. Base64-encoded file data counts toward this limit.
+          type: devup_error
+          code: payload_too_large
+    ComputeErrorIncludeValue:
+      summary: include value not accepted
+      value:
+        error:
+          message: "The include value is not accepted. Accepted values: unavailable."
+          type: devup_error
+          code: validation_error
+    ComputeErrorTemplateType:
+      summary: type not accepted
+      value:
+        error:
+          message: type must be gpu or cpu.
+          type: devup_error
+          code: validation_error
+    ComputeErrorInvalidGpu:
+      summary: GPU type not listed
+      value:
+        error:
+          message: The GPU type is not available. List GPU types with GET /v1/compute/gpu-types.
+          type: devup_error
+          code: invalid_gpu
+    ComputeErrorQuoteBody:
+      summary: Quote body not accepted
+      value:
+        error:
+          message: The quote request is missing a field, has a field that is not accepted, or has a value that is not accepted.
+          type: devup_error
+          code: validation_error
+    ComputeErrorQuoteNotOffered:
+      summary: Configuration not offered now
+      value:
+        error:
+          message: This configuration is not offered now. Choose another one.
+          type: devup_error
+          code: validation_error
+    ComputeErrorUnixTime:
+      summary: Time not in Unix seconds
+      value:
+        error:
+          message: start_time must be a Unix time in seconds.
+          type: devup_error
+          code: validation_error
+    ComputeErrorInvalidDateRange:
+      summary: Period not valid
+      value:
+        error:
+          message: The date range must have start_time before end_time, span at most {days} days, and end no later than tomorrow.
+          type: devup_error
+          code: invalid_date_range
+    ComputeErrorStoppingFilter:
+      summary: stopping as a filter
+      value:
+        error:
+          message: stopping is not a list filter; use stopped.
+          type: devup_error
+          code: validation_error
+    ComputeErrorAfterNotValid:
+      summary: Cursor not an id
+      value:
+        error:
+          message: after is not a valid id.
+          type: devup_error
+          code: validation_error
+    ComputeErrorInvalidCursor:
+      summary: Cursor not in this list
+      value:
+        error:
+          message: The cursor is not valid for this list. Start again without a cursor.
+          type: devup_error
+          code: invalid_cursor
+    ComputeErrorChargesBefore:
+      summary: before on the charges list
+      value:
+        error:
+          message: before is not supported on this list.
+          type: devup_error
+          code: validation_error
+    ComputeErrorResolution:
+      summary: resolution not accepted
+      value:
+        error:
+          message: resolution must be auto, 5m or 1h.
+          type: devup_error
+          code: validation_error
+    ComputeErrorInvalidInstanceId:
+      summary: Instance id not valid
+      value:
+        error:
+          message: The instance id is not valid. Instance ids start with gpu_ or cpu_.
+          type: devup_error
+          code: validation_error
+    ComputeErrorInvalidVolumeId:
+      summary: Volume id not valid
+      value:
+        error:
+          message: The volume id is not valid. Volume ids start with vol_.
+          type: devup_error
+          code: validation_error
+    ComputeErrorInstanceNotFound:
+      summary: Instance not found
+      value:
+        error:
+          message: The instance was not found.
+          type: devup_error
+          code: not_found
+    ComputeErrorVolumeNotFound:
+      summary: Network volume not found
+      value:
+        error:
+          message: The network volume was not found on this account.
+          type: devup_error
+          code: network_volume_not_found
+    ComputeErrorIdempotencyKeyInstance:
+      summary: Idempotency-Key missing or malformed
+      value:
+        error:
+          message: "Send an Idempotency-Key header with this request: 1 to 128 letters, digits, '_' or '-'. Use a new value for each new instance."
+          type: devup_error
+          code: idempotency_key_required
+    ComputeErrorIdempotencyKeyVolume:
+      summary: Idempotency-Key missing or malformed
+      value:
+        error:
+          message: "Send an Idempotency-Key header with this request: 1 to 128 letters, digits, '_' or '-'. Use a new value for each new volume."
+          type: devup_error
+          code: idempotency_key_required
+    ComputeErrorIdempotencyKeyReused:
+      summary: Same key, another body
+      value:
+        error:
+          message: This Idempotency-Key was already used with a different request body. Use a new key for a new request.
+          type: devup_error
+          code: idempotency_key_reused
+    ComputeErrorIdempotencyInProgress:
+      summary: Same key still in progress
+      value:
+        error:
+          message: A request with this Idempotency-Key is still in progress. Retry in a moment to receive its answer.
+          type: devup_error
+          code: duplicate_request
+    ComputeErrorRecentRequest:
+      summary: Same key still being closed
+      value:
+        error:
+          message: A recent request with this Idempotency-Key is still being closed. Try again in a few minutes with the same Idempotency-Key.
+          type: devup_error
+          code: duplicate_request
+    ComputeErrorCreateFields:
+      summary: Fields missing or not accepted
+      value:
+        error:
+          message: "These fields are missing or not accepted: gpu_type, template."
+          type: devup_error
+          code: validation_error
+    ComputeErrorCreateUnknownField:
+      summary: Field not accepted for this type
+      value:
+        error:
+          message: The request body has a field that is not accepted for this instance type. Remove it, then send the request again.
+          type: devup_error
+          code: validation_error
+    ComputeErrorVolumeDiskWithNetworkVolume:
+      summary: Volume disk with a network volume
+      value:
+        error:
+          message: volume_disk_gb must be 0 when network_volume is set.
+          type: devup_error
+          code: validation_error
+    ComputeErrorInvalidFlavor:
+      summary: CPU type not listed
+      value:
+        error:
+          message: The CPU type is not available. List CPU types with GET /v1/compute/cpu-types.
+          type: devup_error
+          code: invalid_flavor
+    ComputeErrorInvalidVcpuCount:
+      summary: vCPU count not a size
+      value:
+        error:
+          message: vcpu_count must be one of the sizes of this CPU type. List them with GET /v1/compute/cpu-types.
+          type: devup_error
+          code: invalid_vcpu_count
+    ComputeErrorInvalidTemplate:
+      summary: Template not available
+      value:
+        error:
+          message: The template is not available. List templates with GET /v1/compute/templates.
+          type: devup_error
+          code: invalid_template
+    ComputeErrorTemplateNotCompatible:
+      summary: Template not compatible
+      value:
+        error:
+          message: This template does not support the selected GPU type. Choose a template marked compatible for it.
+          type: devup_error
+          code: template_not_compatible
+    ComputeErrorTemplateGpuCount:
+      summary: GPU count not taken by the template
+      value:
+        error:
+          message: This template accepts the GPU counts listed in its gpu_counts.
+          type: devup_error
+          code: template_gpu_count
+    ComputeErrorInvalidTemplateInput:
+      summary: Template input not accepted
+      value:
+        error:
+          message: A template input is not accepted. Check template_inputs against the template's inputs.
+          type: devup_error
+          code: invalid_template_input
+    ComputeErrorGpuCountAboveMax:
+      summary: GPU count above the type's maximum
+      value:
+        error:
+          message: gpu_count is above the max_gpu_count of this GPU type.
+          type: devup_error
+          code: invalid_request
+    ComputeErrorInvalidSshPublicKey:
+      summary: Saved SSH key not well formed
+      value:
+        error:
+          message: The SSH public key saved on this account is not one well-formed public key line. Replace the saved key, then try again.
+          type: devup_error
+          code: invalid_ssh_public_key
+    ComputeErrorTopUpRequired:
+      summary: First top-up not done
+      value:
+        error:
+          message: Compute is available after your first top-up. Add funds to your balance, then try again.
+          type: devup_error
+          code: compute_top_up_required
+    ComputeErrorFirstHour:
+      summary: Balance below one hour
+      value:
+        error:
+          message: Your balance must cover one hour of this configuration to start it.
+          type: devup_error
+          code: insufficient_balance
+    ComputeErrorConsentRequired:
+      summary: Compute data terms not accepted
+      value:
+        error:
+          message: Accept the compute data terms in your DEVUP AI account before creating an instance or a volume, or starting an instance.
+          type: devup_error
+          code: compute_consent_required
+    ComputeErrorAccessRestricted:
+      summary: New compute not available on the account
+      value:
+        error:
+          message: New instances and network volumes are not available on this account. Contact support for details.
+          type: devup_error
+          code: compute_access_restricted
+    ComputeErrorInstanceLimitCreate:
+      summary: Live instance limit reached
+      value:
+        error:
+          message: This account has reached its limit of instances that are starting or running. Stop or delete an instance, then try again.
+          type: devup_error
+          code: compute_instance_limit_reached
+    ComputeErrorInstanceLimitStart:
+      summary: Live instance limit reached
+      value:
+        error:
+          message: Your account has reached its limit of instances that are starting or running. Stop or delete an instance, then try again.
+          type: devup_error
+          code: compute_instance_limit_reached
+    ComputeErrorInsufficientCapacity:
+      summary: Not available right now
+      value:
+        error:
+          message: This many GPUs of this type are not available right now. Try fewer GPUs, another GPU type, or try again later.
+          type: devup_error
+          code: insufficient_capacity
+    ComputeErrorInstanceTerminated:
+      summary: Ended before it started
+      value:
+        error:
+          message: This instance was terminated before it started. It is not billed.
+          type: devup_error
+          code: instance_terminated
+    ComputeErrorOutOfStockCreate:
+      summary: Configuration not available now
+      value:
+        error:
+          message: This configuration is not available right now. Try another GPU type, or try again later.
+          type: devup_error
+          code: out_of_stock
+    ComputeErrorOutOfStockStartGpu:
+      summary: GPU type not available now
+      value:
+        error:
+          message: This GPU type is not available right now. Availability can change, so try again later.
+          type: devup_error
+          code: out_of_stock
+    ComputeErrorOutOfStockStartCpu:
+      summary: CPU type not available now
+      value:
+        error:
+          message: This CPU type is not available right now. Availability can change, so try again later.
+          type: devup_error
+          code: out_of_stock
+    ComputeErrorStateChanged:
+      summary: Status changed meanwhile
+      value:
+        error:
+          message: The instance status changed while the request was processed. Retrieve the instance, then try again.
+          type: devup_error
+          code: invalid_instance_state
+    ComputeErrorStopPending:
+      summary: Stop while pending
+      value:
+        error:
+          message: Only a running instance can be stopped. The instance status is pending; try again once it is running.
+          type: devup_error
+          code: invalid_instance_state
+    ComputeErrorStopStatus:
+      summary: Stop from another status
+      value:
+        error:
+          message: Only a running instance can be stopped. The instance status is terminated.
+          type: devup_error
+          code: invalid_instance_state
+    ComputeErrorStartStatus:
+      summary: Start from another status
+      value:
+        error:
+          message: Only a stopped instance can be started. The instance status is terminated.
+          type: devup_error
+          code: invalid_instance_state
+    ComputeErrorDeleteNothingChanged:
+      summary: Not terminated now
+      value:
+        error:
+          message: The instance cannot be terminated right now. Nothing was changed. Try again shortly.
+          type: devup_error
+          code: internal_error
+    ComputeErrorCredentialNotAvailable:
+      summary: No credential to show
+      value:
+        error:
+          message: This instance has no credential to show. A credential is available while the instance is pending, running, stopping or stopped.
+          type: devup_error
+          code: credential_not_available
+    ComputeErrorVolumeBody:
+      summary: Volume body not accepted
+      value:
+        error:
+          message: The volume request is missing a field, has a field that is not accepted, or has a value that is not accepted.
+          type: devup_error
+          code: validation_error
+    ComputeErrorVolumeSize:
+      summary: Size outside the accepted range
+      value:
+        error:
+          message: size_gb must be between {min} and {max}.
+          type: devup_error
+          code: validation_error
+    ComputeErrorVolumeBalanceMonth:
+      summary: Balance below one month
+      value:
+        error:
+          message: Your balance must cover one month of this volume to create it. Add funds to your balance, then try again.
+          type: devup_error
+          code: insufficient_balance
+    ComputeErrorVolumeBalanceZero:
+      summary: Balance not above zero
+      value:
+        error:
+          message: Your balance must be above zero to create a volume. Add funds to your balance, then try again.
+          type: devup_error
+          code: insufficient_balance
+    ComputeErrorVolumeLimit:
+      summary: Network volume limit reached
+      value:
+        error:
+          message: This account has reached its network volume limit. Delete a volume you no longer need, or contact support to raise the limit.
+          type: devup_error
+          code: compute_volume_limit_reached
+    ComputeErrorVolumeInUse:
+      summary: Volume used by an instance
+      value:
+        error:
+          message: This network volume is used by an instance. Terminate the instance, then delete the volume.
+          type: devup_error
+          code: network_volume_in_use
+    ComputeErrorVolumeNotDeletedNow:
+      summary: Volume not deleted now
+      value:
+        error:
+          message: The network volume cannot be deleted right now. It is kept as it is. Try again shortly.
+          type: devup_error
+          code: compute_temporarily_unavailable
 
   # ─────────────────────────────────────────────────────────────────────────
   # Schemas
@@ -7899,3 +10335,1155 @@ components:
             message:
               type: string
               description: Human-readable message.
+
+    # ── Compute API ──
+    ComputeInstanceId:
+      type: string
+      description: An instance id. GPU instance ids start with `gpu_`, CPU instance ids with `cpu_`.
+      pattern: '^(gpu|cpu)_[A-Za-z0-9_-]{1,64}$'
+      example: gpu_cm5q2x7k80000abcd12ef34
+    ComputeVolumeId:
+      type: string
+      description: A network volume id. It starts with `vol_`.
+      pattern: '^vol_[A-Za-z0-9_-]{1,64}$'
+      example: vol_3b1f7c2e-8d4a-4f6b-9e2a-5c7d1e0f9a8b
+    ComputeChargeId:
+      type: string
+      description: A charge line id. It starts with `chg_`.
+      pattern: '^chg_[a-z2-7]{12}$'
+      example: chg_k7m2q4x6z3ab
+    ComputeRegionId:
+      type: string
+      description: A region id from `GET /v1/compute/regions`. It starts with `dc_`.
+      pattern: '^dc_[a-z2-7]{12}$'
+      example: dc_q4m7x2k9z3ab
+    ComputeTypeId:
+      type: string
+      description: A GPU type id or a CPU type id, as the catalog lists it.
+      pattern: '^[\x21-\x7E](?:[\x20-\x7E]{0,62}[\x21-\x7E])?$'
+    ComputeAvailability:
+      type: string
+      description: How available the type is now. `unavailable` types are listed only with `include=unavailable`.
+      enum: [high, medium, low, unavailable]
+    ComputeListBase:
+      type: object
+      required: [object, has_more, first_id, last_id]
+      properties:
+        object:
+          type: string
+          enum: [list]
+        has_more:
+          type: boolean
+          description: >
+            Whether more items follow in the direction of travel. Always `false`
+            on the catalog lists, which hold every item on one page.
+        first_id:
+          type: [string, "null"]
+          description: The id of the first item of `data`, or null when `data` is empty.
+        last_id:
+          type: [string, "null"]
+          description: The id of the last item of `data`, or null when `data` is empty.
+
+    ComputeGpuType:
+      type: object
+      required: [id, object, name, category, vram_gb, max_gpu_count, availability, offered, countries, price_per_hour_dzd]
+      properties:
+        id:
+          $ref: '#/components/schemas/ComputeTypeId'
+        object:
+          type: string
+          enum: [compute.gpu_type]
+        name:
+          type: string
+          description: The display name of the GPU type.
+        category:
+          type: string
+          description: The GPU family the dashboard groups the type under.
+        vram_gb:
+          type: integer
+          description: The memory of one GPU, in GB.
+        max_gpu_count:
+          type: integer
+          description: The largest number of GPUs of this type one instance can have.
+        availability:
+          $ref: '#/components/schemas/ComputeAvailability'
+        offered:
+          type: boolean
+          description: Whether the type can be deployed now.
+        countries:
+          type: array
+          description: The countries (ISO 3166-1 alpha-2 codes) where an instance of this type can be placed.
+          items:
+            type: string
+        price_per_hour_dzd:
+          type: [number, "null"]
+          description: >
+            The price of one GPU of this type per running hour, in DZD with at
+            most 6 decimals. Null when the type is not offered now.
+    ComputeGpuTypeList:
+      allOf:
+        - $ref: '#/components/schemas/ComputeListBase'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/ComputeGpuType'
+
+    ComputeCpuSize:
+      type: object
+      required: [vcpu_count, memory_gb, price_per_hour_dzd]
+      properties:
+        vcpu_count:
+          type: integer
+          description: The vCPU count of this size. Send it as `vcpu_count` when you create a CPU instance.
+        memory_gb:
+          type: number
+          description: The memory of this size, in GB.
+        price_per_hour_dzd:
+          type: [number, "null"]
+          description: The price of this size per running hour, in DZD with at most 6 decimals.
+    ComputeCpuType:
+      type: object
+      required: [id, object, name, category, memory_gb_per_vcpu, vcpu_min, vcpu_max, price_per_vcpu_hour_dzd, sizes, availability, offered, countries]
+      properties:
+        id:
+          $ref: '#/components/schemas/ComputeTypeId'
+        object:
+          type: string
+          enum: [compute.cpu_type]
+        name:
+          type: string
+          description: The display name of the CPU type.
+        category:
+          type: string
+          description: The family the dashboard groups the type under.
+        memory_gb_per_vcpu:
+          type: number
+          description: The memory per vCPU, in GB.
+        vcpu_min:
+          type: integer
+          description: The smallest vCPU count of the type's sizes.
+        vcpu_max:
+          type: integer
+          description: The largest vCPU count of the type's sizes.
+        price_per_vcpu_hour_dzd:
+          type: [number, "null"]
+          description: >
+            The price of one vCPU per running hour, in DZD with at most 6
+            decimals. Null when the type is not offered now.
+        sizes:
+          type: array
+          description: The sizes you can create. Empty when the type is not offered now.
+          items:
+            $ref: '#/components/schemas/ComputeCpuSize'
+        availability:
+          $ref: '#/components/schemas/ComputeAvailability'
+        offered:
+          type: boolean
+          description: Whether the type can be deployed now.
+        countries:
+          type: array
+          description: The countries (ISO 3166-1 alpha-2 codes) where an instance of this type can be placed.
+          items:
+            type: string
+    ComputeCpuTypeList:
+      allOf:
+        - $ref: '#/components/schemas/ComputeListBase'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/ComputeCpuType'
+
+    ComputeRegion:
+      type: object
+      required: [id, object, name, country, volume_types, s3_compatible]
+      properties:
+        id:
+          $ref: '#/components/schemas/ComputeRegionId'
+        object:
+          type: string
+          enum: [compute.region]
+        name:
+          type: string
+          description: The display name of the region.
+        country:
+          type: string
+          description: The country of the region (ISO 3166-1 alpha-2 code).
+        volume_types:
+          type: array
+          description: The network volume types this region offers.
+          items:
+            type: string
+            enum: [standard, high_performance]
+        s3_compatible:
+          type: boolean
+          description: Whether network volumes in this region offer S3-compatible access.
+      example:
+        id: dc_q4m7x2k9z3ab
+        object: compute.region
+        name: Europe 1
+        country: FR
+        volume_types: [standard]
+        s3_compatible: true
+    ComputeRegionList:
+      allOf:
+        - $ref: '#/components/schemas/ComputeListBase'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/ComputeRegion'
+
+    ComputeTemplatePort:
+      type: object
+      required: [port, protocol]
+      properties:
+        port:
+          type: integer
+          description: The port the template serves on inside the instance.
+        protocol:
+          type: string
+          enum: [http, tcp]
+    ComputeTemplateInput:
+      oneOf:
+        - type: object
+          title: model
+          required: [name, label, required, default, pattern, max_length, hint]
+          properties:
+            name:
+              type: string
+              enum: [model]
+            label:
+              type: string
+            required:
+              type: boolean
+              enum: [false]
+            default:
+              type: string
+              description: The model the template starts when `template_inputs.model` is not sent.
+            pattern:
+              type: string
+              description: The pattern a `template_inputs.model` value must match.
+            max_length:
+              type: integer
+              description: The longest `template_inputs.model` value accepted.
+            hint:
+              type: string
+        - type: object
+          title: hf_token
+          required: [name, label, required, secret, hint]
+          properties:
+            name:
+              type: string
+              enum: [hf_token]
+            label:
+              type: string
+            required:
+              type: boolean
+              enum: [false]
+            secret:
+              type: boolean
+              enum: [true]
+              description: The value is a secret. It is never returned by the API.
+            hint:
+              type: string
+    ComputeTemplate:
+      type: object
+      required: [id, object, type, name, category, author, logo_url, source, ssh, jupyter, web]
+      properties:
+        id:
+          type: string
+          description: The template id. Send it as `template` when you create an instance.
+          pattern: '^[\x21-\x7E]{1,64}$'
+        object:
+          type: string
+          enum: [compute.template]
+        type:
+          type: string
+          enum: [gpu, cpu]
+        name:
+          type: string
+        category:
+          type: string
+        author:
+          type: string
+        logo_url:
+          type: string
+        source:
+          type: string
+          description: '`devup` for the templates DEVUP AI maintains, `third_party` for a public image.'
+          enum: [devup, third_party]
+        ssh:
+          type: boolean
+          description: Whether the instance offers SSH.
+        jupyter:
+          type: boolean
+          description: Whether the instance offers JupyterLab.
+        web:
+          type: boolean
+          description: Whether the instance offers a web page.
+        description:
+          type: string
+        group:
+          type: string
+          description: The group the dashboard shows the template in.
+        image:
+          type: string
+          description: The public image a `third_party` template starts. Absent on `devup` templates.
+        framework:
+          type: [string, "null"]
+          description: The main framework of a GPU template. Always sent on GPU templates.
+        default:
+          type: boolean
+          description: Whether this is the default GPU template. Always sent on GPU templates.
+        cuda:
+          type: [string, "null"]
+          description: The CUDA version the template starts with, when it is known.
+        python:
+          type: [string, "null"]
+          description: The Python version the template starts with, when it is known.
+        os:
+          type: [string, "null"]
+          description: The operating system of the template, when it is known.
+        compatible:
+          type: boolean
+          description: Sent when you list with `gpu_type`. Whether the template supports that GPU type.
+        reason:
+          type: string
+          description: Sent when `compatible` is `false`. Why the template does not support that GPU type.
+        ports:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComputeTemplatePort'
+        inputs:
+          type: array
+          description: The values you can send in `template_inputs` when you create an instance with this template.
+          items:
+            $ref: '#/components/schemas/ComputeTemplateInput'
+        auth:
+          type: string
+          description: How the template's web page is signed in to.
+        gpu_counts:
+          type: array
+          description: The GPU counts this template accepts. Absent when it accepts every count of the GPU type.
+          items:
+            type: integer
+        credential_kind:
+          type: string
+          description: The kind of credential an instance of this template gets.
+          enum: [jupyter, api_key, admin_password]
+    ComputeTemplateList:
+      allOf:
+        - $ref: '#/components/schemas/ComputeListBase'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/ComputeTemplate'
+
+    ComputeQuoteRequest:
+      oneOf:
+        - $ref: '#/components/schemas/ComputeGpuQuoteRequest'
+        - $ref: '#/components/schemas/ComputeCpuQuoteRequest'
+        - $ref: '#/components/schemas/ComputeVolumeQuoteRequest'
+      discriminator:
+        propertyName: type
+        mapping:
+          gpu: '#/components/schemas/ComputeGpuQuoteRequest'
+          cpu: '#/components/schemas/ComputeCpuQuoteRequest'
+          volume: '#/components/schemas/ComputeVolumeQuoteRequest'
+    ComputeGpuQuoteRequest:
+      type: object
+      additionalProperties: false
+      required: [type, gpu_type, container_disk_gb]
+      properties:
+        type:
+          type: string
+          enum: [gpu]
+        gpu_type:
+          $ref: '#/components/schemas/ComputeTypeId'
+        gpu_count:
+          type: integer
+          minimum: 1
+          default: 1
+          description: At most the type's `max_gpu_count`.
+        container_disk_gb:
+          type: integer
+          description: >
+            The container disk size, in GB: the same accepted range as an
+            instance create. A size outside it answers 400
+            `validation_error`.
+        volume_disk_gb:
+          type: integer
+          minimum: 0
+          default: 0
+          description: >
+            The volume disk size, in GB. 0 for none. The same accepted range
+            as an instance create; a size outside it answers 400
+            `validation_error`.
+    ComputeCpuQuoteRequest:
+      type: object
+      additionalProperties: false
+      required: [type, cpu_type, vcpu_count, container_disk_gb]
+      properties:
+        type:
+          type: string
+          enum: [cpu]
+        cpu_type:
+          $ref: '#/components/schemas/ComputeTypeId'
+        vcpu_count:
+          type: integer
+          minimum: 1
+          description: One of the type's `sizes[].vcpu_count`.
+        container_disk_gb:
+          type: integer
+          description: >
+            The container disk size, in GB: the same accepted range as an
+            instance create. A size outside it answers 400
+            `validation_error`.
+    ComputeVolumeQuoteRequest:
+      type: object
+      additionalProperties: false
+      required: [type, size_gb]
+      properties:
+        type:
+          type: string
+          enum: [volume]
+        size_gb:
+          type: integer
+          description: The network volume size, in GB, within the range a network volume create accepts.
+        volume_type:
+          type: string
+          enum: [standard, high_performance]
+          default: standard
+    ComputeQuote:
+      oneOf:
+        - $ref: '#/components/schemas/ComputeInstanceQuote'
+        - $ref: '#/components/schemas/ComputeVolumeQuote'
+    ComputeInstanceQuote:
+      type: object
+      description: >
+        The prices of a GPU or CPU instance configuration. Every `_dzd` figure
+        is in DZD with at most 6 decimals.
+      required: [object, type, container_disk_gb, compute_per_hour_dzd, running_disk_per_hour_dzd, running_per_hour_dzd, stopped_per_hour_dzd, first_hour_hold_dzd, rates]
+      properties:
+        object:
+          type: string
+          enum: [compute.quote]
+        type:
+          type: string
+          enum: [gpu, cpu]
+        gpu_type:
+          type: string
+          description: GPU quotes only.
+        gpu_count:
+          type: integer
+          description: GPU quotes only.
+        volume_disk_gb:
+          type: integer
+          description: GPU quotes only.
+        cpu_type:
+          type: string
+          description: CPU quotes only.
+        vcpu_count:
+          type: integer
+          description: CPU quotes only.
+        container_disk_gb:
+          type: integer
+        compute_per_hour_dzd:
+          type: number
+          description: The compute part of the price per running hour.
+        running_disk_per_hour_dzd:
+          type: number
+          description: The disk part of the price per running hour.
+        running_per_hour_dzd:
+          type: number
+          description: The price per running hour (compute and disks).
+        stopped_per_hour_dzd:
+          type: number
+          description: The price per hour while the instance is stopped.
+        first_hour_hold_dzd:
+          type: number
+          description: The balance a create or a start needs (one hour of this configuration).
+        rates:
+          type: object
+          required: [disk_running_per_gb_month_dzd, disk_stopped_per_gb_month_dzd, volume_standard_per_gb_month_dzd, volume_large_per_gb_month_dzd, volume_large_min_gb]
+          properties:
+            disk_running_per_gb_month_dzd:
+              type: number
+            disk_stopped_per_gb_month_dzd:
+              type: number
+            volume_standard_per_gb_month_dzd:
+              type: number
+            volume_large_per_gb_month_dzd:
+              type: [number, "null"]
+            volume_large_min_gb:
+              type: integer
+    ComputeVolumeQuote:
+      type: object
+      description: >
+        The prices of a network volume. Every `_dzd` figure is in DZD with at
+        most 6 decimals.
+      required: [object, type, size_gb, volume_type, per_month_dzd, per_gb_month_dzd, large_tier]
+      properties:
+        object:
+          type: string
+          enum: [compute.quote]
+        type:
+          type: string
+          enum: [volume]
+        size_gb:
+          type: integer
+        volume_type:
+          type: string
+          enum: [standard, high_performance]
+        per_month_dzd:
+          type: number
+          description: The price of this volume per month. A create needs this balance.
+        per_gb_month_dzd:
+          type: number
+          description: The price per GB per month that applies to this size.
+        large_tier:
+          type: [object, "null"]
+          description: The price per GB per month from a size on, when a lower one applies to large volumes.
+          required: [min_gb, per_gb_month_dzd]
+          properties:
+            min_gb:
+              type: integer
+            per_gb_month_dzd:
+              type: number
+
+    ComputeLimits:
+      type: object
+      required: [object, max_live_instances, live_instances, max_network_volumes, network_volumes, consent, top_up_ready, access_restricted, balance_dzd, ssh_key_set]
+      properties:
+        object:
+          type: string
+          enum: [compute.limits]
+        max_live_instances:
+          type: [integer, "null"]
+          description: The most instances that can be starting or running at once. Null when no limit is set.
+        live_instances:
+          type: integer
+          description: The instances starting or running now.
+        max_network_volumes:
+          type: [integer, "null"]
+          description: The most network volumes the account can hold. Null when no limit is set.
+        network_volumes:
+          type: integer
+          description: The network volumes the account holds now.
+        consent:
+          type: object
+          required: [accepted, version, countries]
+          description: The compute data terms. Accept them in the DEVUP AI dashboard.
+          properties:
+            accepted:
+              type: boolean
+            version:
+              type: [string, "null"]
+              description: The version accepted, or null.
+            countries:
+              type: array
+              description: The countries (ISO 3166-1 alpha-2 codes) the accepted terms cover.
+              items:
+                type: string
+        top_up_ready:
+          type: boolean
+          description: Whether the first top-up is done.
+        access_restricted:
+          type: boolean
+          description: Whether new instances and network volumes are not available on the account.
+        balance_dzd:
+          type: number
+          description: The account balance, in DZD.
+        ssh_key_set:
+          type: boolean
+          description: Whether an SSH public key is saved in the account settings.
+
+    ComputeUsageRange:
+      type: object
+      required: [start_at, end_at]
+      description: The period the answer covers, in Unix seconds.
+      properties:
+        start_at:
+          type: integer
+        end_at:
+          type: integer
+    ComputeUsageSums:
+      type: object
+      required: [gpu_dzd, cpu_dzd, volume_dzd, credits_dzd, total_dzd, gpu_running_seconds, cpu_running_seconds, stopped_seconds]
+      properties:
+        gpu_dzd:
+          type: string
+          description: GPU instance charges, in DZD with 6 decimals.
+        cpu_dzd:
+          type: string
+          description: CPU instance charges, in DZD with 6 decimals.
+        volume_dzd:
+          type: string
+          description: Network volume charges, in DZD with 6 decimals.
+        credits_dzd:
+          type: string
+          description: Credits, in DZD with 6 decimals.
+        total_dzd:
+          type: string
+          description: The charges less the credits, in DZD with 6 decimals.
+        gpu_running_seconds:
+          type: integer
+        cpu_running_seconds:
+          type: integer
+        stopped_seconds:
+          type: integer
+    ComputeUsageTotals:
+      type: object
+      required: [object, granularity, range, buckets, totals]
+      properties:
+        object:
+          type: string
+          enum: [compute.usage_totals]
+        granularity:
+          type: string
+          enum: [day, month]
+        range:
+          $ref: '#/components/schemas/ComputeUsageRange'
+        buckets:
+          type: array
+          items:
+            allOf:
+              - type: object
+                required: [date]
+                properties:
+                  date:
+                    type: string
+                    description: The day (`YYYY-MM-DD`) or the month (`YYYY-MM`), in UTC.
+              - $ref: '#/components/schemas/ComputeUsageSums'
+        totals:
+          $ref: '#/components/schemas/ComputeUsageSums'
+
+    ComputeInstanceStatus:
+      description: >
+        `pending`: starting. `running`: started and billed at the running
+        price. `stopping`: a stopped CPU instance shutting down (shown by
+        `GET /v1/compute/instances/{id}` only). `stopped`: billed at the
+        stopped price. `terminating`, `terminated`: ending, ended. The last
+        value: the instance could not start; it is not billed.
+      anyOf:
+        - type: string
+          enum: [pending, running, stopping, stopped, terminating, terminated]
+        - type: string
+          enum: [failed]
+    ComputeInstanceStatusFilter:
+      anyOf:
+        - type: string
+          enum: [pending, running, stopped, terminating, terminated]
+        - type: string
+          enum: [failed]
+    ComputeInstance:
+      type: object
+      required: [id, object, type, name, status, gpu_type, gpu_count, cpu_type, vcpu_count, memory_gb, container_disk_gb, volume_disk_gb, network_volume, region, template, access, credential, connection, web_url, web_ready, price, hf_token_set, created_at, started_at, ended_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/ComputeInstanceId'
+        object:
+          type: string
+          enum: [compute.instance]
+        type:
+          type: string
+          enum: [gpu, cpu]
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/ComputeInstanceStatus'
+        gpu_type:
+          type: [string, "null"]
+          description: GPU instances only; null on CPU instances.
+        gpu_count:
+          type: [integer, "null"]
+          description: GPU instances only; null on CPU instances.
+        cpu_type:
+          type: [string, "null"]
+          description: CPU instances only; null on GPU instances.
+        vcpu_count:
+          type: [integer, "null"]
+          description: CPU instances only; null on GPU instances.
+        memory_gb:
+          type: [number, "null"]
+          description: The memory of a CPU instance, in GB; null on GPU instances.
+        container_disk_gb:
+          type: integer
+        volume_disk_gb:
+          type: integer
+        network_volume:
+          oneOf:
+            - $ref: '#/components/schemas/ComputeVolumeId'
+            - type: "null"
+          description: The attached network volume, or null.
+        region:
+          type: [object, "null"]
+          description: Where the instance is placed, once it is known.
+          required: [id, name, country]
+          properties:
+            id:
+              $ref: '#/components/schemas/ComputeRegionId'
+            name:
+              type: string
+            country:
+              type: string
+        template:
+          type: [object, "null"]
+          required: [id, name, model]
+          properties:
+            id:
+              type: [string, "null"]
+            name:
+              type: string
+            model:
+              type: [string, "null"]
+              description: The model the template started, when it takes one.
+        access:
+          type: object
+          required: [ssh, jupyter, web]
+          properties:
+            ssh:
+              type: boolean
+            jupyter:
+              type: boolean
+            web:
+              type: boolean
+        credential:
+          type: [object, "null"]
+          description: >
+            The kind of sign-in credential the instance has, or null. Read the
+            credential itself with `GET /v1/compute/instances/{id}/credentials`.
+          required: [kind]
+          properties:
+            kind:
+              type: string
+              enum: [jupyter, api_key, admin_password]
+        connection:
+          type: [object, "null"]
+          description: How to reach the instance. Sent while it is `running`; null otherwise.
+          required: [ssh, ports]
+          properties:
+            ssh:
+              type: [object, "null"]
+              required: [host, port, user]
+              properties:
+                host:
+                  type: string
+                port:
+                  type: integer
+                user:
+                  type: string
+                  enum: [root]
+            ports:
+              type: array
+              items:
+                type: object
+                required: [ip, private_port, public_port, protocol, is_public]
+                properties:
+                  ip:
+                    type: string
+                  private_port:
+                    type: integer
+                  public_port:
+                    type: integer
+                  protocol:
+                    type: string
+                    enum: [tcp]
+                  is_public:
+                    type: boolean
+                    enum: [true]
+        web_url:
+          type: [string, "null"]
+          description: >
+            The instance's web page while it is `running`; null otherwise. It
+            opens in a browser signed in to the DEVUP AI dashboard.
+        endpoint_url:
+          type: string
+          description: The instance's endpoint address. Present only while it is `running` and has one.
+        web_ready:
+          type: boolean
+          description: Whether the web page answers now.
+        price:
+          type: object
+          description: >
+            The instance's prices, in DZD with at most 6 decimals. The compute
+            part is fixed when the instance is created; the disk part follows
+            the current rates.
+          required: [compute_per_hour_dzd, running_per_hour_dzd, stopped_per_hour_dzd, stopped_minimum_applies]
+          properties:
+            compute_per_hour_dzd:
+              type: number
+            running_per_hour_dzd:
+              type: number
+            stopped_per_hour_dzd:
+              type: number
+            stopped_minimum_applies:
+              type: boolean
+              description: Whether the stopped price is a minimum above the price of the disks alone.
+        hf_token_set:
+          type: [boolean, "null"]
+          description: Whether a Hugging Face token was sent at creation; null when the template takes none.
+        created_at:
+          type: integer
+          description: Unix seconds.
+        started_at:
+          type: [integer, "null"]
+          description: Unix seconds, or null before the first start.
+        ended_at:
+          type: [integer, "null"]
+          description: Unix seconds, or null while the instance has not ended.
+    ComputeInstanceList:
+      allOf:
+        - $ref: '#/components/schemas/ComputeListBase'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/ComputeInstance'
+    ComputeCreatedInstance:
+      description: >
+        The created instance, with its sign-in credential. `credential.secret`
+        is absent when the secret cannot be read now; read it later with
+        `GET /v1/compute/instances/{id}/credentials`.
+      allOf:
+        - $ref: '#/components/schemas/ComputeInstance'
+        - type: object
+          properties:
+            credential:
+              type: [object, "null"]
+              required: [kind, login]
+              properties:
+                kind:
+                  type: string
+                  enum: [jupyter, api_key, admin_password]
+                login:
+                  type: [string, "null"]
+                  description: The login name, when the kind has one.
+                secret:
+                  type: string
+                  description: The secret. Store it safely.
+    ComputeInstanceCredential:
+      type: object
+      required: [object, instance_id, kind, login, secret]
+      properties:
+        object:
+          type: string
+          enum: [compute.instance_credential]
+        instance_id:
+          $ref: '#/components/schemas/ComputeInstanceId'
+        kind:
+          type: string
+          enum: [jupyter, api_key, admin_password]
+        login:
+          type: [string, "null"]
+          description: The login name, when the kind has one.
+        secret:
+          type: string
+    ComputeInstanceCreateRequest:
+      oneOf:
+        - $ref: '#/components/schemas/ComputeGpuInstanceCreateRequest'
+        - $ref: '#/components/schemas/ComputeCpuInstanceCreateRequest'
+      discriminator:
+        propertyName: type
+        mapping:
+          gpu: '#/components/schemas/ComputeGpuInstanceCreateRequest'
+          cpu: '#/components/schemas/ComputeCpuInstanceCreateRequest'
+    ComputeInstanceName:
+      type: string
+      description: >
+        A name for the instance: printable ASCII without `"`, `\`, `{`, `}`,
+        `(` or `)`, and no space at either end.
+      maxLength: 50
+      pattern: '^[\x21\x23-\x27\x2A-\x5B\x5D-\x7A\x7C\x7E](?:[\x20\x21\x23-\x27\x2A-\x5B\x5D-\x7A\x7C\x7E]{0,48}[\x21\x23-\x27\x2A-\x5B\x5D-\x7A\x7C\x7E])?$'
+    ComputeGpuInstanceCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [type, gpu_type, template]
+      properties:
+        type:
+          type: string
+          enum: [gpu]
+        name:
+          $ref: '#/components/schemas/ComputeInstanceName'
+        gpu_type:
+          $ref: '#/components/schemas/ComputeTypeId'
+        gpu_count:
+          type: integer
+          minimum: 1
+          default: 1
+          description: At most the type's `max_gpu_count`, and one of the template's `gpu_counts` when it lists them.
+        template:
+          type: string
+          description: A GPU template id from `GET /v1/compute/templates`.
+          pattern: '^[\x21-\x7E]{1,64}$'
+        template_inputs:
+          type: object
+          additionalProperties: false
+          description: Values for the template's `inputs`. Send only the inputs the template lists.
+          properties:
+            model:
+              type: string
+              maxLength: 96
+            hf_token:
+              type: string
+              maxLength: 128
+              description: A secret. It is never returned by the API.
+        container_disk_gb:
+          type: integer
+          description: >
+            The container disk size, in GB. When omitted, the dashboard's
+            default size applies. A size outside the accepted range answers
+            400 `validation_error`.
+        volume_disk_gb:
+          type: integer
+          minimum: 0
+          default: 0
+          description: The volume disk size, in GB. 0 for none; must be 0 when `network_volume` is set.
+        network_volume:
+          $ref: '#/components/schemas/ComputeVolumeId'
+    ComputeCpuInstanceCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [type, cpu_type, vcpu_count]
+      properties:
+        type:
+          type: string
+          enum: [cpu]
+        name:
+          $ref: '#/components/schemas/ComputeInstanceName'
+        cpu_type:
+          $ref: '#/components/schemas/ComputeTypeId'
+        vcpu_count:
+          type: integer
+          minimum: 1
+          description: One of the type's `sizes[].vcpu_count`.
+        template:
+          type: string
+          description: A CPU template id from `GET /v1/compute/templates?type=cpu`.
+          pattern: '^[\x21-\x7E]{1,64}$'
+        container_disk_gb:
+          type: integer
+          description: >
+            The container disk size, in GB. When omitted, the dashboard's
+            default size applies. A size outside the accepted range answers
+            400 `validation_error`.
+        network_volume:
+          $ref: '#/components/schemas/ComputeVolumeId'
+
+    ComputeCharge:
+      type: object
+      required: [id, object, type, billed_status, period_start_at, period_end_at, seconds, amount_dzd, compute_dzd, disk_dzd, stopped_minimum_applied, rates, trigger]
+      properties:
+        id:
+          $ref: '#/components/schemas/ComputeChargeId'
+        object:
+          type: string
+          enum: [compute.usage_charge]
+        type:
+          type: string
+          enum: [charge, credit]
+        billed_status:
+          type: [string, "null"]
+          enum: [running, stopped, null]
+          description: The status the line charges, or null on a credit.
+        period_start_at:
+          type: [integer, "null"]
+          description: Unix seconds.
+        period_end_at:
+          type: [integer, "null"]
+          description: Unix seconds.
+        seconds:
+          type: [integer, "null"]
+        amount_dzd:
+          type: string
+          description: The amount of the line, in DZD with 6 decimals.
+        compute_dzd:
+          type: [string, "null"]
+          description: The compute part, in DZD with 6 decimals.
+        disk_dzd:
+          type: [string, "null"]
+          description: The disk part, in DZD with 6 decimals.
+        stopped_minimum_applied:
+          type: [boolean, "null"]
+          description: Whether the stopped minimum set this line's amount.
+        rates:
+          type: object
+          required: [compute_per_hour_dzd, container_disk_gb, volume_disk_gb]
+          properties:
+            compute_per_hour_dzd:
+              type: [string, "null"]
+              description: The compute price per hour the line used, in DZD with 6 decimals.
+            container_disk_gb:
+              type: [integer, "null"]
+            volume_disk_gb:
+              type: [integer, "null"]
+        trigger:
+          type: string
+          description: What made the line.
+    ComputeChargeList:
+      allOf:
+        - $ref: '#/components/schemas/ComputeListBase'
+        - type: object
+          required: [data, range]
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/ComputeCharge'
+            range:
+              $ref: '#/components/schemas/ComputeUsageRange'
+
+    ComputeLoadValue:
+      type: object
+      required: [avg, max]
+      properties:
+        avg:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 100
+        max:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 100
+    ComputeLoadSeries:
+      type: object
+      required: [object, instance_id, resolution, gpu_count, points, range, samples_since_at]
+      properties:
+        object:
+          type: string
+          enum: [compute.load_series]
+        instance_id:
+          $ref: '#/components/schemas/ComputeInstanceId'
+        resolution:
+          type: string
+          enum: [5m, 1h]
+        gpu_count:
+          type: integer
+        points:
+          type: array
+          items:
+            type: object
+            required: [at, cpu, memory, gpus, samples]
+            properties:
+              at:
+                type: integer
+                description: Unix seconds at the start of the step.
+              cpu:
+                $ref: '#/components/schemas/ComputeLoadValue'
+              memory:
+                $ref: '#/components/schemas/ComputeLoadValue'
+              gpus:
+                type: array
+                description: One entry per GPU.
+                items:
+                  type: object
+                  required: [util, memory]
+                  properties:
+                    util:
+                      $ref: '#/components/schemas/ComputeLoadValue'
+                    memory:
+                      $ref: '#/components/schemas/ComputeLoadValue'
+              samples:
+                type: integer
+                description: The samples the step holds.
+        range:
+          $ref: '#/components/schemas/ComputeUsageRange'
+        samples_since_at:
+          type: [integer, "null"]
+          description: Unix seconds of the first sample kept for the instance, or null.
+
+    ComputeVolume:
+      type: object
+      required: [id, object, name, size_gb, type, region, price_per_month_dzd, price_per_hour_dzd, in_use, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/ComputeVolumeId'
+        object:
+          type: string
+          enum: [compute.volume]
+        name:
+          type: string
+        size_gb:
+          type: integer
+        type:
+          type: string
+          enum: [standard, high_performance]
+        region:
+          type: [object, "null"]
+          required: [id, name, country]
+          properties:
+            id:
+              $ref: '#/components/schemas/ComputeRegionId'
+            name:
+              type: string
+            country:
+              type: string
+        price_per_month_dzd:
+          type: number
+          description: The price of the volume per month, in DZD with at most 6 decimals.
+        price_per_hour_dzd:
+          type: [number, "null"]
+          description: The price of the volume per hour, in DZD with at most 6 decimals.
+        in_use:
+          type: boolean
+          description: Whether an instance uses the volume.
+        created_at:
+          type: integer
+          description: Unix seconds.
+    ComputeVolumeList:
+      allOf:
+        - $ref: '#/components/schemas/ComputeListBase'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/ComputeVolume'
+    ComputeVolumeCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, size_gb, region]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Not only spaces, and no control characters. Sent as given.
+        size_gb:
+          type: integer
+          description: >
+            The size in GB. A size outside the accepted range answers 400
+            `validation_error` with the range.
+        region:
+          $ref: '#/components/schemas/ComputeRegionId'
+        volume_type:
+          type: string
+          enum: [standard, high_performance]
+          default: standard
+          description: One of the region's `volume_types`.
+    ComputeVolumeDeleted:
+      type: object
+      required: [id, object, deleted]
+      properties:
+        id:
+          $ref: '#/components/schemas/ComputeVolumeId'
+        object:
+          type: string
+          enum: [compute.volume]
+        deleted:
+          type: boolean
+          enum: [true]

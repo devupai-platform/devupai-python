@@ -69,6 +69,28 @@ class APIResponse(Generic[T]):
     rate_limit: RateLimitInfo | None = None
     """Parsed ``X-RateLimit-*`` response headers, or ``None`` when absent."""
 
+    @property
+    def idempotency_key(self) -> str | None:
+        """The ``Idempotency-Key`` sent with the request, or ``None`` when none was sent.
+
+        A compute create (``compute.instances.create``, ``compute.volumes.create``) always sends one: the key you
+        passed, or a new one the SDK made for that call. Keep it to send the same create again safely.
+        """
+        try:
+            request = self.response.request
+        except RuntimeError:
+            # A response built without its request (only in hand-made responses) carries no request headers.
+            return None
+        value = request.headers.get("idempotency-key")
+        return value if isinstance(value, str) else None
+
+    @property
+    def idempotent_replayed(self) -> bool:
+        """``True`` when the answer is the stored answer of an earlier create with the same ``Idempotency-Key``
+        (``Idempotent-Replayed: true``): nothing new was created."""
+        value = self.response.headers.get("idempotent-replayed")
+        return isinstance(value, str) and value.strip().lower() == "true"
+
 
 def make_api_response(data: T, response: httpx.Response) -> APIResponse[T]:
     """Builds the :class:`APIResponse` of ``response`` carrying ``data``."""

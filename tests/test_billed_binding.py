@@ -1,10 +1,11 @@
-"""Which retry policy each API method uses (decisions B item 4, contract §3.3 and §6).
+"""Which retry policy each API method uses (decisions B item 4, contract §3.3 and §6; compute: CAPI-5 track P Q12).
 
 The methods are found by introspection of the client, never from a hand-kept list, so a new method that is not
-bound to a policy (or has no sample) fails here. Exactly the 11 billed POST methods are ``billed=True`` and send with
-``BILLED_POST_RETRY``; every GET is ``billed=False`` and sends with ``DEFAULT_RETRY``. The policy is checked twice:
-from the ``retry`` argument the client's request entry receives, and from what the mock sees (a 502 is sent again
-only under ``DEFAULT_RETRY``).
+bound to a policy (or has no sample) fails here. Exactly the 11 billed model POST methods and the 2 compute creates
+are ``billed=True`` and send with ``BILLED_POST_RETRY``; compute stop, start and the 2 DELETEs send with
+``NON_IDEMPOTENT_POST_RETRY``; every GET (and the compute quote) is ``billed=False`` and sends with ``DEFAULT_RETRY``.
+The policy is checked twice: from the ``retry`` argument the client's request entry receives, and from what the mock
+sees (a 502 is sent again only under ``DEFAULT_RETRY``).
 """
 
 from __future__ import annotations
@@ -13,9 +14,17 @@ import importlib
 from typing import Any
 
 import pytest
-from helpers.mock_transport import MockAPI, error_response, json_response, sequence
+from helpers.mock_transport import COMPUTE_TEST_KEY, MockAPI, error_response, json_response, sequence
 from helpers.samples import (
+    ALL_SAMPLES,
     BILLED_POST_METHODS,
+    COMPUTE_BILLED_POST_METHODS,
+    COMPUTE_DELETE_METHODS,
+    COMPUTE_GET_METHODS,
+    COMPUTE_IMPLEMENTED,
+    COMPUTE_NON_BILLED_POST_METHODS,
+    COMPUTE_NON_IDEMPOTENT_METHODS,
+    COMPUTE_SAMPLES,
     GET_METHODS,
     IMPLEMENTED,
     NON_BILLED_POST_METHODS,
@@ -29,6 +38,16 @@ from helpers.samples import (
 
 from devupai import AsyncDevupAI, DevupAI, DevupAPIError
 
+#: Every method with a sample: the model methods, then the compute methods.
+EVERY_METHOD: tuple[str, ...] = IMPLEMENTED + COMPUTE_IMPLEMENTED
+ALL_POSTS = (
+    BILLED_POST_METHODS | NON_BILLED_POST_METHODS | COMPUTE_BILLED_POST_METHODS | COMPUTE_NON_BILLED_POST_METHODS
+)
+ALL_GETS = GET_METHODS | COMPUTE_GET_METHODS
+ALL_BILLED = BILLED_POST_METHODS | COMPUTE_BILLED_POST_METHODS
+#: The methods that are never sent again after a 502 (a policy other than ``DEFAULT_RETRY``).
+NO_502_RETRY = ALL_BILLED | {"audio.upload_reference"} | COMPUTE_NON_IDEMPOTENT_METHODS
+
 
 def _client_module() -> Any:
     return importlib.import_module("devupai._client")
@@ -36,6 +55,7 @@ def _client_module() -> Any:
 
 def make_client(kind: str, *entries: Any, **opts: Any) -> tuple[MockAPI, DevupAI | AsyncDevupAI]:
     api = MockAPI(sequence(*entries) if entries else sequence(json_response({})))
+    opts.setdefault("compute_api_key", COMPUTE_TEST_KEY)
     return api, api.client(kind, **opts)
 
 
@@ -74,13 +94,33 @@ def test_the_sample_lists_are_consistent() -> None:
         assert sample.http_method == expected, name
 
 
+def test_the_compute_sample_lists_are_consistent() -> None:
+    assert len(COMPUTE_BILLED_POST_METHODS) == 2
+    assert len(COMPUTE_NON_BILLED_POST_METHODS) == 3
+    assert len(COMPUTE_GET_METHODS) == 13
+    assert len(COMPUTE_DELETE_METHODS) == 2
+    assert len(COMPUTE_SAMPLES) == 20
+    assert not set(COMPUTE_SAMPLES) & set(SAMPLES)
+    assert set(COMPUTE_SAMPLES) == (
+        COMPUTE_BILLED_POST_METHODS | COMPUTE_NON_BILLED_POST_METHODS | COMPUTE_GET_METHODS | COMPUTE_DELETE_METHODS
+    )
+    for name, sample in COMPUTE_SAMPLES.items():
+        assert name.startswith("compute."), name
+        if name in COMPUTE_DELETE_METHODS:
+            assert sample.http_method == "DELETE", name
+        elif name in COMPUTE_BILLED_POST_METHODS | COMPUTE_NON_BILLED_POST_METHODS:
+            assert sample.http_method == "POST", name
+        else:
+            assert sample.http_method == "GET", name
+
+
 def test_discovery_finds_every_method_and_nothing_else(client_kind: str) -> None:
     _, client = make_client(client_kind)
     found = discover(client)
-    missing = sorted(set(found) - set(SAMPLES))
-    unknown = sorted(set(SAMPLES) - set(found))
-    assert not missing, f"decorated methods without a SAMPLES entry: {missing}"
-    assert not unknown, f"SAMPLES entries that name no decorated method: {unknown}"
+    missing = sorted(set(found) - set(ALL_SAMPLES))
+    unknown = sorted(set(ALL_SAMPLES) - set(found))
+    assert not missing, f"decorated methods without a sample: {missing}"
+    assert not unknown, f"samples that name no decorated method: {unknown}"
 
 
 def test_the_post_methods_are_exactly_the_billed_list(client_kind: str) -> None:
@@ -88,20 +128,25 @@ def test_the_post_methods_are_exactly_the_billed_list(client_kind: str) -> None:
     found = discover(client)
     posts = {name for name, item in found.items() if item.endpoint.method == "POST"}
     gets = {name for name, item in found.items() if item.endpoint.method == "GET"}
-    assert posts == BILLED_POST_METHODS | NON_BILLED_POST_METHODS
-    assert gets == GET_METHODS
-    assert posts | gets == set(found)
+    deletes = {name for name, item in found.items() if item.endpoint.method == "DELETE"}
+    assert posts == ALL_POSTS
+    assert gets == ALL_GETS
+    assert deletes == COMPUTE_DELETE_METHODS
+    assert posts | gets | deletes == set(found)
 
 
 def test_every_post_is_billed_and_every_get_is_not(client_kind: str) -> None:
     _, client = make_client(client_kind)
     for name, item in discover(client).items():
         endpoint = item.endpoint
-        if name in BILLED_POST_METHODS:
+        if name in ALL_BILLED:
             assert endpoint.method == "POST", name
             assert endpoint.billed is True, name
-        elif name in NON_BILLED_POST_METHODS:
+        elif name in NON_BILLED_POST_METHODS | COMPUTE_NON_BILLED_POST_METHODS:
             assert endpoint.method == "POST", name
+            assert endpoint.billed is False, name
+        elif name in COMPUTE_DELETE_METHODS:
+            assert endpoint.method == "DELETE", name
             assert endpoint.billed is False, name
         else:
             assert endpoint.method == "GET", name
@@ -136,15 +181,15 @@ def test_the_sync_and_async_clients_agree() -> None:
 
 def _expected_policy(name: str) -> Any:
     module = _client_module()
-    if name in BILLED_POST_METHODS:
+    if name in ALL_BILLED:
         return module.BILLED_POST_RETRY
-    if name == "audio.upload_reference":
+    if name == "audio.upload_reference" or name in COMPUTE_NON_IDEMPOTENT_METHODS:
         return module.NON_IDEMPOTENT_POST_RETRY
     return module.DEFAULT_RETRY
 
 
 @pytest.mark.parametrize("with_response", [False, True], ids=["plain", "with_response"])
-@pytest.mark.parametrize("name", IMPLEMENTED)
+@pytest.mark.parametrize("name", EVERY_METHOD)
 def test_the_request_entry_receives_the_bound_policy(
     monkeypatch: pytest.MonkeyPatch, client_kind: str, name: str, with_response: bool
 ) -> None:
@@ -152,17 +197,22 @@ def test_the_request_entry_receives_the_bound_policy(
     captured = spy_request(monkeypatch, client)
     call_sample(client, name, with_response=with_response)
     assert len(captured) == 1, f"{name} did not send through the client's request entry exactly once"
-    assert captured[0].get("retry") == _expected_policy(name)
+    assert captured[0].get("retry") is _expected_policy(name)
     # The key is left out for health and for images.download (Node's rule); every other method sends it.
-    assert captured[0].get("auth", True) is SAMPLES[name].auth
+    assert captured[0].get("auth", True) is ALL_SAMPLES[name].auth
     assert captured[0].get("auth", True) is (name not in ("health.check", "images.download"))
     assert captured[0].get("kind", "json") == sample_kind(name)
+    # A compute method sends the compute key, a model method the API key (the default, left out of the call).
+    expected_credential = "compute" if name in COMPUTE_SAMPLES else "model"
+    assert captured[0].get("credential", "model") == expected_credential
+    # Only the compute creates send an Idempotency-Key.
+    assert (captured[0].get("idempotency_key") is not None) is (name in COMPUTE_BILLED_POST_METHODS)
 
 
-@pytest.mark.parametrize("name", IMPLEMENTED)
+@pytest.mark.parametrize("name", EVERY_METHOD)
 def test_a_502_is_sent_again_only_for_get(client_kind: str, name: str) -> None:
     api, client = make_client(client_kind, error_response(502), sample_response(name))
-    if name in BILLED_POST_METHODS or name == "audio.upload_reference":
+    if name in NO_502_RETRY:
         with pytest.raises(DevupAPIError) as caught:
             call_sample(client, name)
         assert caught.value.status == 502
@@ -172,20 +222,31 @@ def test_a_502_is_sent_again_only_for_get(client_kind: str, name: str) -> None:
         assert len(api.calls) == 2
 
 
-@pytest.mark.parametrize("name", IMPLEMENTED)
+@pytest.mark.parametrize("name", EVERY_METHOD)
 def test_a_503_is_sent_again_on_both_policies(client_kind: str, name: str) -> None:
     api, client = make_client(client_kind, error_response(503), sample_response(name))
     call_sample(client, name)
     assert len(api.calls) == 2
 
 
+@pytest.mark.parametrize("name", sorted(COMPUTE_SAMPLES))
+def test_a_409_is_never_sent_again(client_kind: str, name: str) -> None:
+    api, client = make_client(client_kind, error_response(409, code="duplicate_request"), sample_response(name))
+    with pytest.raises(DevupAPIError) as caught:
+        call_sample(client, name)
+    assert caught.value.status == 409
+    assert len(api.calls) == 1
+
+
 def test_every_billed_method_has_a_policy_check() -> None:
-    # Every billed POST, non-billed POST, and GET is called by the policy tests above.
-    assert sorted(BILLED_POST_METHODS - set(IMPLEMENTED)) == []
-    assert sorted(NON_BILLED_POST_METHODS - set(IMPLEMENTED)) == []
-    assert sorted(GET_METHODS - set(IMPLEMENTED)) == []
+    # Every billed POST, non-billed POST, DELETE and GET is called by the policy tests above.
+    every = set(EVERY_METHOD)
+    assert sorted(ALL_POSTS - every) == []
+    assert sorted(ALL_GETS - every) == []
+    assert sorted(COMPUTE_DELETE_METHODS - every) == []
     assert set(IMPLEMENTED) == BILLED_POST_METHODS | NON_BILLED_POST_METHODS | GET_METHODS
     assert len(IMPLEMENTED) == 20
+    assert len(COMPUTE_IMPLEMENTED) == 20
     for name in (
         "audio.transcriptions.create",
         "audio.upload_reference",

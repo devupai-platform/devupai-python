@@ -330,6 +330,350 @@ GET_METHODS: frozenset[str] = frozenset(
 #: The methods that send a request in this build: all of them (P3 removed the placeholders).
 IMPLEMENTED: tuple[str, ...] = tuple(SAMPLES)
 
+# --- compute (1.2.0) ------------------------------------------------------------------------------------------------
+# Kept apart from ``SAMPLES``: those send the API key, these send the compute API key (``COMPUTE_TEST_KEY``), and the
+# tests of the model methods pin ``SAMPLES`` to the model methods. Every value is an obvious fixture.
+
+#: Synthetic compute ids.
+INSTANCE_ID = "gpu_fixture0001"
+VOLUME_ID = "vol_fixture0001"
+
+COMPUTE_LIST_BASE: dict[str, object] = {"object": "list", "has_more": False, "first_id": None, "last_id": None}
+
+COMPUTE_GPU_TYPE: dict[str, object] = {
+    "id": "fixture-gpu",
+    "object": "compute.gpu_type",
+    "name": "Fixture GPU",
+    "category": "fixture",
+    "vram_gb": 1,
+    "max_gpu_count": 1,
+    "availability": "high",
+    "offered": True,
+    "countries": ["ZZ"],
+    "price_per_hour_dzd": 1.5,
+}
+
+COMPUTE_CPU_TYPE: dict[str, object] = {
+    "id": "fixture-cpu",
+    "object": "compute.cpu_type",
+    "name": "Fixture CPU",
+    "category": "fixture",
+    "memory_gb_per_vcpu": 1.0,
+    "vcpu_min": 1,
+    "vcpu_max": 2,
+    "price_per_vcpu_hour_dzd": 1.5,
+    "sizes": [{"vcpu_count": 1, "memory_gb": 1.0, "price_per_hour_dzd": 1.5}],
+    "availability": "low",
+    "offered": True,
+    "countries": ["ZZ"],
+}
+
+COMPUTE_REGION: dict[str, object] = {
+    "id": "dc_fixture",
+    "object": "compute.region",
+    "name": "Fixture Region",
+    "country": "ZZ",
+    "volume_types": ["standard"],
+    "s3_compatible": False,
+}
+
+COMPUTE_TEMPLATE: dict[str, object] = {
+    "id": "fixture-template",
+    "object": "compute.template",
+    "type": "gpu",
+    "name": "Fixture Template",
+    "category": "fixture",
+    "author": "fixture",
+    "logo_url": "https://cdn.example.test/logo.png",
+    "source": "devup",
+    "ssh": True,
+    "jupyter": False,
+    "web": False,
+}
+
+COMPUTE_INSTANCE_QUOTE: dict[str, object] = {
+    "object": "compute.quote",
+    "type": "gpu",
+    "gpu_type": "fixture-gpu",
+    "gpu_count": 1,
+    "container_disk_gb": 1,
+    "compute_per_hour_dzd": 1.5,
+    "running_disk_per_hour_dzd": 0.5,
+    "running_per_hour_dzd": 2.0,
+    "stopped_per_hour_dzd": 0.5,
+    "first_hour_hold_dzd": 2.0,
+    "rates": {
+        "disk_running_per_gb_month_dzd": 1.5,
+        "disk_stopped_per_gb_month_dzd": 1.5,
+        "volume_standard_per_gb_month_dzd": 1.5,
+        "volume_large_per_gb_month_dzd": None,
+        "volume_large_min_gb": 1,
+    },
+}
+
+COMPUTE_VOLUME_QUOTE: dict[str, object] = {
+    "object": "compute.quote",
+    "type": "volume",
+    "size_gb": 1,
+    "volume_type": "standard",
+    "per_month_dzd": 1.5,
+    "per_gb_month_dzd": 1.5,
+    "large_tier": None,
+}
+
+COMPUTE_LIMITS: dict[str, object] = {
+    "object": "compute.limits",
+    "max_live_instances": None,
+    "live_instances": 0,
+    "max_network_volumes": None,
+    "network_volumes": 0,
+    "consent": {"accepted": True, "version": None, "countries": ["ZZ"]},
+    "top_up_ready": True,
+    "access_restricted": False,
+    "balance_dzd": 10.5,
+    "ssh_key_set": False,
+}
+
+_USAGE_SUMS: dict[str, object] = {
+    "gpu_dzd": "1.500000",
+    "cpu_dzd": "0.000000",
+    "volume_dzd": "0.000000",
+    "credits_dzd": "0.000000",
+    "total_dzd": "1.500000",
+    "gpu_running_seconds": 1,
+    "cpu_running_seconds": 0,
+    "stopped_seconds": 0,
+}
+
+COMPUTE_USAGE: dict[str, object] = {
+    "object": "compute.usage_totals",
+    "granularity": "day",
+    "range": {"start_at": 1, "end_at": 2},
+    "buckets": [{**_USAGE_SUMS, "date": "fixture-day"}],
+    "totals": _USAGE_SUMS,
+}
+
+COMPUTE_INSTANCE: dict[str, object] = {
+    "id": INSTANCE_ID,
+    "object": "compute.instance",
+    "type": "gpu",
+    "name": "fixture-instance",
+    "status": "running",
+    "gpu_type": "fixture-gpu",
+    "gpu_count": 1,
+    "cpu_type": None,
+    "vcpu_count": None,
+    "memory_gb": None,
+    "container_disk_gb": 1,
+    "volume_disk_gb": 0,
+    "network_volume": None,
+    "region": None,
+    "template": {"id": "fixture-template", "name": "Fixture Template", "model": None},
+    "access": {"ssh": True, "jupyter": False, "web": False},
+    "credential": {"kind": "jupyter"},
+    "connection": None,
+    "web_url": None,
+    "web_ready": False,
+    "price": {
+        "compute_per_hour_dzd": 1.5,
+        "running_per_hour_dzd": 2.0,
+        "stopped_per_hour_dzd": 0.5,
+        "stopped_minimum_applies": False,
+    },
+    "hf_token_set": None,
+    "created_at": 1,
+    "started_at": 1,
+    "ended_at": None,
+}
+
+#: The obviously fake secret of the credential fixtures.
+FIXTURE_SECRET = "fixture-secret-value"
+
+COMPUTE_CREATED_INSTANCE: dict[str, object] = {
+    **COMPUTE_INSTANCE,
+    "status": "pending",
+    "credential": {"kind": "jupyter", "login": None, "secret": FIXTURE_SECRET},
+}
+
+COMPUTE_CREDENTIAL: dict[str, object] = {
+    "object": "compute.instance_credential",
+    "instance_id": INSTANCE_ID,
+    "kind": "jupyter",
+    "login": None,
+    "secret": FIXTURE_SECRET,
+}
+
+COMPUTE_CHARGE: dict[str, object] = {
+    "id": "chg_fixture0001",
+    "object": "compute.usage_charge",
+    "type": "charge",
+    "billed_status": "running",
+    "period_start_at": 1,
+    "period_end_at": 2,
+    "seconds": 1,
+    "amount_dzd": "1.500000",
+    "compute_dzd": "1.000000",
+    "disk_dzd": "0.500000",
+    "stopped_minimum_applied": False,
+    "rates": {"compute_per_hour_dzd": "1.500000", "container_disk_gb": 1, "volume_disk_gb": 0},
+    "trigger": "fixture",
+}
+
+COMPUTE_LOAD: dict[str, object] = {
+    "object": "compute.load_series",
+    "instance_id": INSTANCE_ID,
+    "resolution": "5m",
+    "gpu_count": 1,
+    "points": [
+        {
+            "at": 1,
+            "cpu": {"avg": 1, "max": 2},
+            "memory": {"avg": 1, "max": 2},
+            "gpus": [{"util": {"avg": 1, "max": 2}, "memory": {"avg": None, "max": None}}],
+            "samples": 1,
+        }
+    ],
+    "range": {"start_at": 1, "end_at": 2},
+    "samples_since_at": None,
+}
+
+COMPUTE_VOLUME: dict[str, object] = {
+    "id": VOLUME_ID,
+    "object": "compute.volume",
+    "name": "fixture-volume",
+    "size_gb": 1,
+    "type": "standard",
+    "region": {"id": "dc_fixture", "name": "Fixture Region", "country": "ZZ"},
+    "price_per_month_dzd": 1.5,
+    "price_per_hour_dzd": None,
+    "in_use": False,
+    "created_at": 1,
+}
+
+
+def compute_list(*items: dict[str, object], **extra: object) -> dict[str, object]:
+    """A compute list body holding ``items`` (``first_id`` and ``last_id`` from the items that have an ``id``)."""
+    ids = [item["id"] for item in items if "id" in item]
+    return {
+        **COMPUTE_LIST_BASE,
+        "data": list(items),
+        "first_id": ids[0] if ids else None,
+        "last_id": ids[-1] if ids else None,
+        **extra,
+    }
+
+
+_INSTANCE_PATH = f"/v1/compute/instances/{INSTANCE_ID}"
+_VOLUME_PATH = f"/v1/compute/volumes/{VOLUME_ID}"
+
+COMPUTE_SAMPLES: dict[str, Sample] = {
+    "compute.gpu_types.list": Sample((), {}, "GET", "/v1/compute/gpu-types", compute_list(COMPUTE_GPU_TYPE)),
+    "compute.cpu_types.list": Sample((), {}, "GET", "/v1/compute/cpu-types", compute_list(COMPUTE_CPU_TYPE)),
+    "compute.regions.list": Sample((), {}, "GET", "/v1/compute/regions", compute_list(COMPUTE_REGION)),
+    "compute.templates.list": Sample((), {}, "GET", "/v1/compute/templates", compute_list(COMPUTE_TEMPLATE)),
+    "compute.quotes.create": Sample(
+        (),
+        {"type": "gpu", "gpu_type": "fixture-gpu", "container_disk_gb": 1},
+        "POST",
+        "/v1/compute/quotes",
+        COMPUTE_INSTANCE_QUOTE,
+    ),
+    "compute.limits.retrieve": Sample((), {}, "GET", "/v1/compute/limits", COMPUTE_LIMITS),
+    "compute.usage.retrieve": Sample((), {}, "GET", "/v1/compute/usage", COMPUTE_USAGE),
+    "compute.instances.create": Sample(
+        (),
+        {"type": "gpu", "gpu_type": "fixture-gpu", "template": "fixture-template"},
+        "POST",
+        "/v1/compute/instances",
+        COMPUTE_CREATED_INSTANCE,
+    ),
+    "compute.instances.list": Sample((), {}, "GET", "/v1/compute/instances", compute_list(COMPUTE_INSTANCE)),
+    "compute.instances.retrieve": Sample((INSTANCE_ID,), {}, "GET", _INSTANCE_PATH, COMPUTE_INSTANCE),
+    "compute.instances.stop": Sample(
+        (INSTANCE_ID,), {}, "POST", f"{_INSTANCE_PATH}/stop", {**COMPUTE_INSTANCE, "status": "stopping"}
+    ),
+    "compute.instances.start": Sample(
+        (INSTANCE_ID,), {}, "POST", f"{_INSTANCE_PATH}/start", {**COMPUTE_INSTANCE, "status": "pending"}
+    ),
+    "compute.instances.delete": Sample(
+        (INSTANCE_ID,), {}, "DELETE", _INSTANCE_PATH, {**COMPUTE_INSTANCE, "status": "terminating"}
+    ),
+    "compute.instances.credentials.retrieve": Sample(
+        (INSTANCE_ID,), {}, "GET", f"{_INSTANCE_PATH}/credentials", COMPUTE_CREDENTIAL
+    ),
+    "compute.instances.charges.list": Sample(
+        (INSTANCE_ID,),
+        {},
+        "GET",
+        f"{_INSTANCE_PATH}/charges",
+        compute_list(COMPUTE_CHARGE, range={"start_at": 1, "end_at": 2}),
+    ),
+    "compute.instances.load.retrieve": Sample((INSTANCE_ID,), {}, "GET", f"{_INSTANCE_PATH}/load", COMPUTE_LOAD),
+    "compute.volumes.create": Sample(
+        (),
+        {"name": "fixture-volume", "size_gb": 1, "region": "dc_fixture"},
+        "POST",
+        "/v1/compute/volumes",
+        COMPUTE_VOLUME,
+    ),
+    "compute.volumes.list": Sample((), {}, "GET", "/v1/compute/volumes", compute_list(COMPUTE_VOLUME)),
+    "compute.volumes.retrieve": Sample((VOLUME_ID,), {}, "GET", _VOLUME_PATH, COMPUTE_VOLUME),
+    "compute.volumes.delete": Sample(
+        (VOLUME_ID,), {}, "DELETE", _VOLUME_PATH, {"id": VOLUME_ID, "object": "compute.volume", "deleted": True}
+    ),
+}
+
+#: The 2 billed compute POSTs (creates): ``BILLED_POST_RETRY``, an ``Idempotency-Key`` on every attempt.
+COMPUTE_BILLED_POST_METHODS: frozenset[str] = frozenset({"compute.instances.create", "compute.volumes.create"})
+
+#: The 3 non-billed compute POSTs.
+COMPUTE_NON_BILLED_POST_METHODS: frozenset[str] = frozenset(
+    {"compute.quotes.create", "compute.instances.stop", "compute.instances.start"}
+)
+
+#: The 2 compute DELETEs.
+COMPUTE_DELETE_METHODS: frozenset[str] = frozenset({"compute.instances.delete", "compute.volumes.delete"})
+
+#: The 13 compute GETs.
+COMPUTE_GET_METHODS: frozenset[str] = frozenset(
+    name for name, sample in COMPUTE_SAMPLES.items() if sample.http_method == "GET"
+)
+
+#: The compute methods with ``NON_IDEMPOTENT_POST_RETRY``: stop, start and both deletes.
+COMPUTE_NON_IDEMPOTENT_METHODS: frozenset[str] = frozenset(
+    {"compute.instances.stop", "compute.instances.start"} | COMPUTE_DELETE_METHODS
+)
+
+#: The compute methods, in sample order.
+COMPUTE_IMPLEMENTED: tuple[str, ...] = tuple(COMPUTE_SAMPLES)
+
+#: Every sample: the model methods, then the compute methods.
+ALL_SAMPLES: dict[str, Sample] = {**SAMPLES, **COMPUTE_SAMPLES}
+
+#: The compute return types, by their name in ``devupai.types``.
+COMPUTE_RETURNS: dict[str, str] = {
+    "compute.gpu_types.list": "ComputeGpuTypeList",
+    "compute.cpu_types.list": "ComputeCpuTypeList",
+    "compute.regions.list": "ComputeRegionList",
+    "compute.templates.list": "ComputeTemplateList",
+    "compute.quotes.create": "ComputeInstanceQuote",
+    "compute.limits.retrieve": "ComputeLimits",
+    "compute.usage.retrieve": "ComputeUsageTotals",
+    "compute.instances.create": "ComputeCreatedInstance",
+    "compute.instances.list": "ComputeInstanceList",
+    "compute.instances.retrieve": "ComputeInstance",
+    "compute.instances.stop": "ComputeInstance",
+    "compute.instances.start": "ComputeInstance",
+    "compute.instances.delete": "ComputeInstance",
+    "compute.instances.credentials.retrieve": "ComputeInstanceCredential",
+    "compute.instances.charges.list": "ComputeChargeList",
+    "compute.instances.load.retrieve": "ComputeLoadSeries",
+    "compute.volumes.create": "ComputeVolume",
+    "compute.volumes.list": "ComputeVolumeList",
+    "compute.volumes.retrieve": "ComputeVolume",
+    "compute.volumes.delete": "ComputeVolumeDeleted",
+}
+
 #: The return type of each method, by its name in ``devupai.types`` or ``devupai`` (``None``: plain parsed JSON).
 #: ``BinaryResponse`` is ``AsyncBinaryResponse`` on the async client (see :func:`return_type`).
 RETURNS: dict[str, str | None] = {
@@ -374,18 +718,18 @@ def return_type(type_name: str, client_kind: str) -> type[Any]:
 
 def sample_url(name: str) -> str:
     """The full URL the sample call of ``name`` sends."""
-    sample = SAMPLES[name]
+    sample = ALL_SAMPLES[name]
     return ORIGIN + sample.path + (f"?{sample.query}" if sample.query else "")
 
 
 def sample_accept(name: str) -> str:
     """The ``Accept`` header of the sample call: ``*/*`` for a binary result (``kind="raw"``)."""
-    return "*/*" if SAMPLES[name].binary else "application/json"
+    return "*/*" if ALL_SAMPLES[name].binary else "application/json"
 
 
 def sample_kind(name: str) -> str:
     """The ``kind`` the sample call passes to the client's request entry."""
-    return "raw" if SAMPLES[name].binary else "json"
+    return "raw" if ALL_SAMPLES[name].binary else "json"
 
 
 def binary_response(
@@ -400,7 +744,7 @@ def binary_response(
 
 def sample_response(name: str, headers: Mapping[str, str] | None = None) -> httpx.Response:
     """A 200 answer valid for the sample of ``name``: its JSON body, or its file bytes."""
-    sample = SAMPLES[name]
+    sample = ALL_SAMPLES[name]
     if sample.binary:
         assert isinstance(sample.response, bytes)
         return binary_response(sample.response, headers=headers)
@@ -574,12 +918,13 @@ def discover(client: object) -> dict[str, Discovered]:
 
 
 def call_sample(client: object, name: str, *, with_response: bool = False, **overrides: Any) -> Any:
-    """Calls the sample of ``name`` on ``client`` with ``overrides`` added to its keyword arguments.
+    """Calls the sample of ``name`` (a model or a compute method) on ``client`` with ``overrides`` added to its keyword
+    arguments.
 
     A binary result is read inside the same event loop, so its bytes are in ``result.response.content`` afterwards
     on both clients.
     """
-    sample = SAMPLES[name]
+    sample = ALL_SAMPLES[name]
     kwargs: dict[str, Any] = {**sample.kwargs, **overrides}
     result, _ = invoke_and_read(method_of(client, name, with_response=with_response), *sample.args, **kwargs)
     return result

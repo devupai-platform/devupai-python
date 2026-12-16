@@ -1,7 +1,7 @@
 """Unknown data survives on every response model (contract §2.1): the SDK never rejects a body.
 
-For each of the 34 response models of contract §2.3 (every "(model)" row and the 4 webhook models), starting from a
-minimal valid body built from the spec's required properties:
+For each of the 62 response models (the 34 of contract §2.3: every "(model)" row and the 4 webhook models; and the 28
+compute models of 1.2.0), starting from a minimal valid body built from the spec's required properties:
 
 - an unknown top-level key is kept in ``model_extra`` and in ``to_dict()``;
 - an unknown key inside a nested object is kept (the first nested object of the schema, followed to its deepest);
@@ -72,8 +72,39 @@ RESPONSE_MODELS: list[tuple[str, str]] = [
     ("WebhookErrorPayload", WEBHOOK_FAILURE),
     ("WebhookUsage", WEBHOOK_USAGE),
     ("WebhookErrorDetails", WEBHOOK_ERROR),
+    # Compute (1.2.0): the 28 compute response models.
+    ("ComputeListBase", "ComputeListBase"),
+    ("ComputeGpuType", "ComputeGpuType"),
+    ("ComputeGpuTypeList", "ComputeGpuTypeList"),
+    ("ComputeCpuSize", "ComputeCpuSize"),
+    ("ComputeCpuType", "ComputeCpuType"),
+    ("ComputeCpuTypeList", "ComputeCpuTypeList"),
+    ("ComputeRegion", "ComputeRegion"),
+    ("ComputeRegionList", "ComputeRegionList"),
+    ("ComputeTemplatePort", "ComputeTemplatePort"),
+    ("ComputeTemplate", "ComputeTemplate"),
+    ("ComputeTemplateList", "ComputeTemplateList"),
+    ("ComputeInstanceQuote", "ComputeInstanceQuote"),
+    ("ComputeVolumeQuote", "ComputeVolumeQuote"),
+    ("ComputeLimits", "ComputeLimits"),
+    ("ComputeUsageRange", "ComputeUsageRange"),
+    ("ComputeUsageSums", "ComputeUsageSums"),
+    ("ComputeUsageTotals", "ComputeUsageTotals"),
+    ("ComputeInstance", "ComputeInstance"),
+    ("ComputeInstanceList", "ComputeInstanceList"),
+    ("ComputeCreatedInstance", "ComputeCreatedInstance"),
+    ("ComputeInstanceCredential", "ComputeInstanceCredential"),
+    ("ComputeCharge", "ComputeCharge"),
+    ("ComputeChargeList", "ComputeChargeList"),
+    ("ComputeLoadValue", "ComputeLoadValue"),
+    ("ComputeLoadSeries", "ComputeLoadSeries"),
+    ("ComputeVolume", "ComputeVolume"),
+    ("ComputeVolumeList", "ComputeVolumeList"),
+    ("ComputeVolumeDeleted", "ComputeVolumeDeleted"),
 ]
 MODEL_IDS = [name for name, _ in RESPONSE_MODELS]
+#: The model response models of 1.1.2 and the compute response models of 1.2.0.
+RESPONSE_MODEL_COUNT = 34 + 28
 
 UNKNOWN_ENUM_VALUE = "new_value"
 WirePath = tuple[str | int, ...]
@@ -348,10 +379,11 @@ DEVUP_CASES: list[tuple[str, str]] = [
 # ------------------------------------------------------------------------------------------------------- tests
 
 
-def test_the_34_response_models_are_listed() -> None:
-    assert len(RESPONSE_MODELS) == 34
-    assert len(set(MODEL_IDS)) == 34
-    assert len({spec_id for _, spec_id in RESPONSE_MODELS}) == 34
+def test_the_62_response_models_are_listed() -> None:
+    assert len(RESPONSE_MODELS) == RESPONSE_MODEL_COUNT
+    assert len(set(MODEL_IDS)) == RESPONSE_MODEL_COUNT
+    assert len({spec_id for _, spec_id in RESPONSE_MODELS}) == RESPONSE_MODEL_COUNT
+    assert len([name for name in MODEL_IDS if name.startswith("Compute")]) == 28
 
 
 def test_the_case_lists_reach_the_known_fields() -> None:

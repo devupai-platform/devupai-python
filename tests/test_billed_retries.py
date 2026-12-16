@@ -50,7 +50,13 @@ from devupai import (
     UnprocessableEntityError,
     UnsupportedMediaTypeError,
 )
-from devupai._client import BILLED_POST_RETRY, DEFAULT_RETRY, RetryPolicy, connection_never_opened
+from devupai._client import (
+    BILLED_POST_RETRY,
+    DEFAULT_RETRY,
+    NON_IDEMPOTENT_POST_RETRY,
+    RetryPolicy,
+    connection_never_opened,
+)
 
 if TYPE_CHECKING:
     from conftest import FakeClock
@@ -195,6 +201,16 @@ def test_policies_match_the_node_sdk() -> None:
     assert DEFAULT_RETRY.connection_errors == "all"
     assert BILLED_POST_RETRY.statuses == frozenset({429, 503})
     assert BILLED_POST_RETRY.connection_errors == "not_sent"
+
+
+def test_the_three_policies_are_pinned() -> None:
+    # The compute methods (1.2.0) use these three constants unchanged: reads and the quote DEFAULT_RETRY, the creates
+    # BILLED_POST_RETRY, stop, start and the two DELETEs NON_IDEMPOTENT_POST_RETRY. No policy retries a 409.
+    assert DEFAULT_RETRY == RetryPolicy(frozenset({408, 429, 502, 503, 504}), "all")
+    assert BILLED_POST_RETRY == RetryPolicy(frozenset({429, 503}), "not_sent")
+    assert NON_IDEMPOTENT_POST_RETRY == RetryPolicy(frozenset({429, 503}), "not_sent")
+    for policy in (DEFAULT_RETRY, BILLED_POST_RETRY, NON_IDEMPOTENT_POST_RETRY):
+        assert 409 not in policy.statuses
 
 
 # --- connection_never_opened -------------------------------------------------------------------------------------

@@ -186,6 +186,10 @@ class DevupAPIError(Exception):
     """Parsed ``X-RateLimit-*`` headers from the response, or ``None`` when absent."""
     headers: dict[str, str]
     """Response headers, with lower-cased names."""
+    idempotency_key: str | None
+    """The ``Idempotency-Key`` sent with a compute create (``compute.instances.create``, ``compute.volumes.create``),
+    on every error of that call, a timeout or a connection error included; ``None`` for every other call. Send the
+    create again with ``idempotency_key=error.idempotency_key``: the same key never starts a second resource."""
 
     def __init__(
         self,
@@ -211,6 +215,15 @@ class DevupAPIError(Exception):
         self.retry_after_ms = None if headers is None else parse_retry_after_ms(self.headers)
         self.warnings = parse_warnings(self.headers)
         self.rate_limit = None if headers is None else parse_rate_limit(self.headers)
+        self.idempotency_key = None
+
+
+class MissingComputeKeyError(ValueError):
+    """A compute method was called on a client without a compute API key.
+
+    Raised before any request is sent. Pass ``compute_api_key=...`` to the client, or set the ``DEVUP_COMPUTE_KEY``
+    environment variable. The model API key is never sent to the compute endpoints.
+    """
 
 
 class BadRequestError(DevupAPIError):
@@ -224,6 +237,8 @@ class AuthenticationError(DevupAPIError):
 class PaymentRequiredError(DevupAPIError):
     """HTTP 402: the account balance (``code`` ``insufficient_balance``), or the budget of a scoped credential
     (``budget_exhausted``), does not cover the request.
+
+    On compute, ``compute_top_up_required`` means the account needs a first top-up before it can start an instance.
     """
 
 
@@ -236,9 +251,16 @@ class NotFoundError(DevupAPIError):
 
 
 class ConflictError(DevupAPIError):
-    """HTTP 409: the outcome of this request is not confirmed yet (``request_outcome_pending``).
+    """HTTP 409: the request conflicts with a request in progress or with the current state of a resource.
 
-    Do not send it again: contact support with ``request_id``.
+    ``request_outcome_pending``: the outcome of this request is not confirmed yet. Do not send it again: contact
+    support with ``request_id``.
+
+    ``duplicate_request``: a compute create with the same ``Idempotency-Key`` is still in progress. Wait, then send
+    the create again with ``idempotency_key=error.idempotency_key``; the answer is the first create's.
+    ``invalid_instance_state``, ``instance_terminated``, ``insufficient_capacity`` and ``network_volume_in_use``:
+    the instance or volume does not allow this action in its current state. The SDK never sends a request again
+    after a 409.
     """
 
 

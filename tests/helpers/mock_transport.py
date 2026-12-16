@@ -23,6 +23,8 @@ if TYPE_CHECKING:
     from devupai._response import APIResponse
 
 TEST_KEY = "test-key-0000"
+#: The compute API key of the compute tests (obviously fake). The clients built here get it only when a test passes it.
+COMPUTE_TEST_KEY = "fixture-compute-key"
 BASE = "https://api.example.test/v1"
 #: Synthetic request id in the ``req_`` + 32 hex format.
 REQ_ID = "req_" + "0" * 32
