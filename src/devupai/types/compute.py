@@ -409,6 +409,14 @@ class ComputeLimits(DevupModel):
     access_restricted: bool
     balance_dzd: float
     ssh_key_set: bool
+    idempotency_window_hours: int
+    """How long an ``Idempotency-Key`` of a create is kept after its first use, in hours. A create sent again with the
+    same key and body within this time returns the first answer."""
+    spending_cap_dzd: float | None
+    """The spending cap of the compute API key that sent the request, in DZD; ``None`` when the key has no cap."""
+    spending_cap_used_dzd: float | None
+    """The charges, less refunds, of the instances and volumes this key created, in DZD, counted against
+    ``spending_cap_dzd``; ``None`` when the key has no cap."""
 
 
 class ComputeUsageRange(DevupModel):
@@ -547,6 +555,10 @@ class _ComputeInstanceFields(DevupModel):
     """Unix seconds."""
     started_at: int | None
     ended_at: int | None
+    auto_terminate_at: int | None
+    """When the instance is deleted by itself, in Unix seconds, from ``auto_terminate_after_minutes`` of the create;
+    ``None`` when the create set no time. It is deleted at this time or shortly after. Charges end when it is
+    deleted."""
 
 
 class ComputeInstance(_ComputeInstanceFields):
@@ -620,6 +632,9 @@ class ComputeGpuInstanceCreateParams(TypedDict, total=False):
     container_disk_gb: int
     volume_disk_gb: int
     network_volume: ComputeVolumeId
+    auto_terminate_after_minutes: int
+    """Delete the instance by itself this many minutes after its first start (see ``auto_terminate_at``). A value
+    outside the allowed range raises a 400 ``validation_error`` whose message names the range."""
 
 
 class ComputeCpuInstanceCreateParams(TypedDict, total=False):
@@ -632,6 +647,9 @@ class ComputeCpuInstanceCreateParams(TypedDict, total=False):
     template: str
     container_disk_gb: int
     network_volume: ComputeVolumeId
+    auto_terminate_after_minutes: int
+    """Delete the instance by itself this many minutes after its first start (see ``auto_terminate_at``). A value
+    outside the allowed range raises a 400 ``validation_error`` whose message names the range."""
 
 
 ComputeInstanceCreateParams: TypeAlias = ComputeGpuInstanceCreateParams | ComputeCpuInstanceCreateParams

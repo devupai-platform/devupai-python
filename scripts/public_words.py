@@ -100,37 +100,37 @@ ALLOWED_TEXT: list[tuple[str, tuple[str, ...] | None, str]] = [
     (
         "cached:",
         ("src/devupai/types/models.py",),
-        "ModelPricing field name, spec openapi/devupai-v1.yaml:9938",
+        "ModelPricing field name, spec openapi/devupai-v1.yaml:9986",
     ),
     (
         "cached_tokens:",
         ("src/devupai/types/shared.py",),
-        "TokenUsage.prompt_tokens_details field name, spec openapi/devupai-v1.yaml:7250",
+        "TokenUsage.prompt_tokens_details field name, spec openapi/devupai-v1.yaml:7298",
     ),
     (
         "cached_tokens:",
         ("src/devupai/types/responses.py",),
-        "ResponsesResponse usage input_tokens_details field name, spec openapi/devupai-v1.yaml:7737",
+        "ResponsesResponse usage input_tokens_details field name, spec openapi/devupai-v1.yaml:7785",
     ),
     (
         "settlement:",
         ("src/devupai/types/webhooks.py",),
-        "webhook payload field name, spec openapi/devupai-v1.yaml:5247 (also :5290)",
+        "webhook payload field name, spec openapi/devupai-v1.yaml:5285 (also :5328)",
     ),
     (
         '"settled"',
         ("src/devupai/types/webhooks.py",),
-        "enum value of that webhook field, spec openapi/devupai-v1.yaml:5249",
+        "enum value of that webhook field, spec openapi/devupai-v1.yaml:5287",
     ),
     (
         "prompt_cache_key:",
         ("src/devupai/types/chat.py", "src/devupai/types/responses.py"),
-        "ChatCompletionRequest and ResponsesRequest field name, spec openapi/devupai-v1.yaml:6945 (also :7622)",
+        "ChatCompletionRequest and ResponsesRequest field name, spec openapi/devupai-v1.yaml:6993 (also :7670)",
     ),
     (
         "prompt_cache_options:",
         ("src/devupai/types/chat.py",),
-        "ChatCompletionRequest field name, spec openapi/devupai-v1.yaml:6953",
+        "ChatCompletionRequest field name, spec openapi/devupai-v1.yaml:7001",
     ),
     (
         '"cache_retention_unsupported"',
@@ -140,7 +140,7 @@ ALLOWED_TEXT: list[tuple[str, tuple[str, ...] | None, str]] = [
     (
         "first_hour_hold_dzd:",
         ("src/devupai/types/compute.py",),
-        "ComputeInstanceQuote field name, spec openapi/devupai-v1.yaml:10814",
+        "ComputeInstanceQuote field name, spec openapi/devupai-v1.yaml:10862",
     ),
 ]
 

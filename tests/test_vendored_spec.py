@@ -18,8 +18,8 @@ HASH_FILE = ROOT / "openapi" / "SPEC_SHA256"
 SCRIPT = ROOT / "scripts" / "sync_spec.py"
 GITATTRIBUTES = ROOT / ".gitattributes"
 
-EXPECTED_SHA256 = "d0e28b6c0037b09dd283681bb88dc92dc3300296eafa43a5cf53a6af53b681d9"
-EXPECTED_SIZE = 494858
+EXPECTED_SHA256 = "ee68a2337184f61a2b3cd107b525488161d141b9a093a4a67189d6a2422a9c14"
+EXPECTED_SIZE = 500884
 
 
 def _attribute_lines() -> list[str]:

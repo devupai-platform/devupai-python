@@ -1,7 +1,7 @@
 openapi: 3.2.0
 info:
   title: DEVUP AI API
-  version: 1.10.0
+  version: 1.11.0
   description: >
     The DEVUP AI API provides one API with OpenAI-compatible
     interfaces for chat completions, embeddings, model listing, and selected
@@ -3949,7 +3949,10 @@ paths:
         accepted and which countries they cover, whether the first top-up is
         done, whether new compute is restricted on the account, the balance,
         and whether an SSH public key is saved. Check it before a create: each
-        `false` matches a refusal the create would answer.
+        `false` matches a refusal the create would answer. It also gives how
+        long an `Idempotency-Key` of a create is kept
+        (`idempotency_window_hours`), and the spending cap of the compute API
+        key that sends the request, with how much of it is used.
       tags: [Compute usage]
       security:
         - ComputeKeyAuth: []
@@ -4089,6 +4092,16 @@ paths:
             is stopping is listed as `stopped`.
           schema:
             $ref: '#/components/schemas/ComputeInstanceStatusFilter'
+        - name: name
+          in: query
+          required: false
+          description: >
+            Only the instances whose `name` is exactly this value. Give each
+            create its own `name` to find its instance in the list after an
+            answer that did not reach you. A value that is not a valid
+            instance name answers 400 `validation_error`.
+          schema:
+            $ref: '#/components/schemas/ComputeInstanceName'
       responses:
         '200':
           description: One page of instances.
@@ -4134,8 +4147,10 @@ paths:
 
         Send an `Idempotency-Key` header. If the answer does not reach you
         (a timeout, a dropped connection, a 5xx), send the same request again
-        with the same key: you get the answer of the first request, with
-        `Idempotent-Replayed: true`, and never a second instance. While the
+        with the same key: while the key is kept (see
+        `idempotency_window_hours` in `GET /v1/compute/limits`), you get the
+        answer of the first request, with `Idempotent-Replayed: true`, and
+        never a second instance. While the
         first request still runs, the answer is 409 `duplicate_request`; retry
         a moment later with the same key. When the first request created the
         instance but could not finish its answer, a retry with the same key
@@ -4153,6 +4168,11 @@ paths:
         compute price is fixed when the instance is created; the disk prices
         follow the current rates. The body is strict: a field that is not
         listed for the instance type answers 400 `validation_error`.
+
+
+        With `auto_terminate_after_minutes`, the instance gets a delete time, `auto_terminate_at`.
+        It is deleted at this time or shortly after. Charges end when it is deleted. A compute API key
+        that has reached its spending cap cannot create an instance (402 `budget_exhausted`).
       tags: [Compute instances]
       security:
         - ComputeKeyAuth: []
@@ -4240,7 +4260,9 @@ paths:
             The account cannot start compute now: the first top-up is not done
             (`compute_top_up_required`), or the balance does not cover one hour
             of this configuration (`insufficient_balance`). Add funds, then
-            send the request again.
+            send the request again. `budget_exhausted`: the compute API key has
+            reached its spending cap; nothing is created. Raise or remove the
+            cap, or use another compute API key.
           headers:
             x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
           content:
@@ -4252,6 +4274,8 @@ paths:
                   $ref: '#/components/examples/ComputeErrorTopUpRequired'
                 insufficient_balance:
                   $ref: '#/components/examples/ComputeErrorFirstHour'
+                budget_exhausted:
+                  $ref: '#/components/examples/ComputeErrorSpendingCapReached'
         '403':
           description: >
             The key or the account cannot create this instance. Besides the
@@ -4347,8 +4371,9 @@ paths:
         '500':
           description: >
             The request did not complete. Send it again with the same
-            `Idempotency-Key`: an instance it created is returned, never
-            created twice. Or contact support with the request ID.
+            `Idempotency-Key` while the key is kept: an instance it created is
+            returned, never created twice. Or contact support with the request
+            ID.
           headers:
             x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
           content:
@@ -4518,9 +4543,11 @@ paths:
         usually `pending`; poll `GET /v1/compute/instances/{id}` until it is
         `running`. The same account checks as a create apply (compute data
         terms, first top-up, one hour of the configuration in the balance,
-        the live instance limit). Starting an instance that is `pending` or
-        `running` answers 200 with the instance unchanged, so a retry is safe.
-        The request body is not read.
+        the live instance limit). A compute API key that has reached its
+        spending cap cannot start an instance (402 `budget_exhausted`).
+        Starting an instance that is `pending` or `running` answers 200 with
+        the instance unchanged, so a retry is safe. The request body is not
+        read.
       tags: [Compute instances]
       security:
         - ComputeKeyAuth: []
@@ -4544,6 +4571,9 @@ paths:
             The first top-up is not done (`compute_top_up_required`), or the
             balance does not cover one hour of this configuration
             (`insufficient_balance`). Add funds, then send the request again.
+            `budget_exhausted`: the compute API key has reached its spending
+            cap; the instance is not started. Raise or remove the cap, or use
+            another compute API key.
           headers:
             x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
           content:
@@ -4555,6 +4585,8 @@ paths:
                   $ref: '#/components/examples/ComputeErrorTopUpRequired'
                 insufficient_balance:
                   $ref: '#/components/examples/ComputeErrorFirstHour'
+                budget_exhausted:
+                  $ref: '#/components/examples/ComputeErrorSpendingCapReached'
         '403':
           description: >
             Besides the key refusals: `compute_consent_required` when the
@@ -4908,8 +4940,9 @@ paths:
         request runs, 422 `idempotency_key_reused` for another body). The
         account needs the compute data terms accepted for the country of the
         region, a first top-up, and a balance that covers one month of the
-        volume (`per_month_dzd` of `POST /v1/compute/quotes`). The body is
-        strict.
+        volume (`per_month_dzd` of `POST /v1/compute/quotes`). A compute API
+        key that has reached its spending cap cannot create a volume (402
+        `budget_exhausted`). The body is strict.
       tags: [Compute volumes]
       security:
         - ComputeKeyAuth: []
@@ -4968,6 +5001,9 @@ paths:
             The first top-up is not done (`compute_top_up_required`), or the
             balance is not enough to create this volume
             (`insufficient_balance`). Add funds, then send the request again.
+            `budget_exhausted`: the compute API key has reached its spending
+            cap; nothing is created. Raise or remove the cap, or use another
+            compute API key.
           headers:
             x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
           content:
@@ -4981,6 +5017,8 @@ paths:
                   $ref: '#/components/examples/ComputeErrorVolumeBalanceMonth'
                 not_above_zero:
                   $ref: '#/components/examples/ComputeErrorVolumeBalanceZero'
+                budget_exhausted:
+                  $ref: '#/components/examples/ComputeErrorSpendingCapReached'
         '403':
           description: >
             Besides the key refusals: `compute_consent_required` when the
@@ -5662,10 +5700,11 @@ components:
                   code: model_not_allowed
     InsufficientBalance:
       description: |
-        DZD balance depleted or scoped credential budget exhausted.
+        DZD balance depleted, scoped credential budget exhausted, or compute API key spending cap reached.
         - `insufficient_balance`: The available balance of the DEVUP account does not cover the request.
-        - `budget_exhausted`: The scoped credential has reached its configured budget.
-          This code is never returned for unrestricted master API keys.
+        - `budget_exhausted`: The scoped credential has reached its configured budget, or the compute API key
+          has reached its spending cap (on `/v1/compute/` creates and starts).
+          This code is never returned for unrestricted master API keys or for compute API keys without a spending cap.
       headers:
         x-request-id:
           $ref: '#/components/headers/XRequestId'
@@ -6181,7 +6220,9 @@ components:
         A value you choose for this create: 1 to 128 letters, digits, `_` or
         `-`. Use a new value for each new instance or volume, and the same
         value when you send the same request again after an answer that did
-        not reach you. A missing or malformed value answers 400
+        not reach you. The key is kept for `idempotency_window_hours` hours
+        after its first use (`GET /v1/compute/limits`); after that, the same
+        value starts a new request. A missing or malformed value answers 400
         `idempotency_key_required`.
       schema:
         type: string
@@ -6572,6 +6613,13 @@ components:
           message: Your balance must cover one hour of this configuration to start it.
           type: devup_error
           code: insufficient_balance
+    ComputeErrorSpendingCapReached:
+      summary: Spending cap of the key reached
+      value:
+        error:
+          message: This compute API key has reached its spending cap. Instances created with this key are stopped shortly after the cap is reached. To create or start more, raise or remove the cap in your DEVUP AI account, or use another compute API key. GET /v1/compute/limits shows the cap and how much of it is used.
+          type: devup_error
+          code: budget_exhausted
     ComputeErrorConsentRequired:
       summary: Compute data terms not accepted
       value:
@@ -10864,7 +10912,7 @@ components:
 
     ComputeLimits:
       type: object
-      required: [object, max_live_instances, live_instances, max_network_volumes, network_volumes, consent, top_up_ready, access_restricted, balance_dzd, ssh_key_set]
+      required: [object, max_live_instances, live_instances, max_network_volumes, network_volumes, consent, top_up_ready, access_restricted, balance_dzd, ssh_key_set, idempotency_window_hours, spending_cap_dzd, spending_cap_used_dzd]
       properties:
         object:
           type: string
@@ -10908,6 +10956,31 @@ components:
         ssh_key_set:
           type: boolean
           description: Whether an SSH public key is saved in the account settings.
+        idempotency_window_hours:
+          type: integer
+          minimum: 1
+          description: >
+            How long an `Idempotency-Key` of a create is kept after its first
+            use, in hours. A create sent again with the same key and body
+            within this time returns the first answer; after it, the key is
+            free again. A key keeps the time in force at its first use.
+        spending_cap_dzd:
+          type: [number, "null"]
+          description: >
+            The spending cap of the compute API key that sent this request, in
+            DZD. Null when the key has no cap. When
+            `spending_cap_used_dzd` reaches it, the key can no longer create or
+            start instances or create volumes, and the running instances
+            created with the key are stopped shortly after. Charges can go a
+            little past the cap: stopped instances and volumes are still
+            charged.
+        spending_cap_used_dzd:
+          type: [number, "null"]
+          description: >
+            The charges, less refunds, of the instances and volumes this key
+            created, in DZD, counted against
+            `spending_cap_dzd`. Instances and volumes created before spending
+            caps were available do not count. Null when the key has no cap.
 
     ComputeUsageRange:
       type: object
@@ -10989,7 +11062,7 @@ components:
           enum: [failed]
     ComputeInstance:
       type: object
-      required: [id, object, type, name, status, gpu_type, gpu_count, cpu_type, vcpu_count, memory_gb, container_disk_gb, volume_disk_gb, network_volume, region, template, access, credential, connection, web_url, web_ready, price, hf_token_set, created_at, started_at, ended_at]
+      required: [id, object, type, name, status, gpu_type, gpu_count, cpu_type, vcpu_count, memory_gb, container_disk_gb, volume_disk_gb, network_volume, region, template, access, credential, connection, web_url, web_ready, price, hf_token_set, created_at, started_at, ended_at, auto_terminate_at]
       properties:
         id:
           $ref: '#/components/schemas/ComputeInstanceId'
@@ -11143,6 +11216,17 @@ components:
         ended_at:
           type: [integer, "null"]
           description: Unix seconds, or null while the instance has not ended.
+        auto_terminate_at:
+          type: [integer, "null"]
+          description: >
+            When the instance is deleted by itself, in Unix seconds, from the
+            `auto_terminate_after_minutes` of the create. Null when the create
+            set no time. It is counted from the first start (`started_at`).
+            Before the first start it shows a time counted from `created_at`,
+            and the instance is not deleted by this rule until it has started.
+            A stop and a start do not move it, and a stopped instance is deleted
+            at this time too. It is deleted at this time or shortly after.
+            Charges end when it is deleted, as for a `DELETE`.
     ComputeInstanceList:
       allOf:
         - $ref: '#/components/schemas/ComputeListBase'
@@ -11254,6 +11338,15 @@ components:
           description: The volume disk size, in GB. 0 for none; must be 0 when `network_volume` is set.
         network_volume:
           $ref: '#/components/schemas/ComputeVolumeId'
+        auto_terminate_after_minutes:
+          type: integer
+          minimum: 1
+          description: >
+            Delete the instance by itself this many minutes after its first
+            start (see `auto_terminate_at`). The allowed range is set by DEVUP
+            AI: a value outside it answers 400 `validation_error`, and the
+            message names the range. Without it, the instance stays until you
+            delete it.
     ComputeCpuInstanceCreateRequest:
       type: object
       additionalProperties: false
@@ -11282,6 +11375,15 @@ components:
             400 `validation_error`.
         network_volume:
           $ref: '#/components/schemas/ComputeVolumeId'
+        auto_terminate_after_minutes:
+          type: integer
+          minimum: 1
+          description: >
+            Delete the instance by itself this many minutes after its first
+            start (see `auto_terminate_at`). The allowed range is set by DEVUP
+            AI: a value outside it answers 400 `validation_error`, and the
+            message names the range. Without it, the instance stays until you
+            delete it.
 
     ComputeCharge:
       type: object

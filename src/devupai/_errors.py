@@ -238,7 +238,8 @@ class PaymentRequiredError(DevupAPIError):
     """HTTP 402: the account balance (``code`` ``insufficient_balance``), or the budget of a scoped credential
     (``budget_exhausted``), does not cover the request.
 
-    On compute, ``compute_top_up_required`` means the account needs a first top-up before it can start an instance.
+    On compute, ``compute_top_up_required`` means the account needs a first top-up before it can start an instance,
+    and ``budget_exhausted`` means the compute API key has reached its spending cap.
     """
 
 

@@ -489,3 +489,25 @@ def test_the_compute_examples_hold_no_number_literals() -> None:
                     wrong.append(f"README.md:{start + sub.lineno - 1} number literal {sub.value!r}")
     assert compute_calls >= 20
     assert wrong == []
+
+
+# --- compute (1.3.0) ---------------------------------------------------------------------------------------------
+
+
+def test_the_compute_section_states_the_1_3_0_additions() -> None:
+    section = _section("Compute")
+    text = _text()
+    # The automatic delete time is the reader's own setting, imported like the other compute settings.
+    assert "    AUTO_TERMINATE_AFTER_MINUTES,\n" in text
+    assert "auto_terminate_after_minutes=AUTO_TERMINATE_AFTER_MINUTES" in text
+    assert "`auto_terminate_at`" in section
+    assert "It is deleted at this time or shortly after. Charges end when it is deleted." in section
+    assert "usually within" not in section
+    assert "while the key is kept (see `idempotency_window_hours` in `/v1/compute/limits`)" in section
+    assert "limits.idempotency_window_hours" in section
+    assert "limits.spending_cap_dzd" in section and "limits.spending_cap_used_dzd" in section
+    assert 'client.compute.instances.list(name="<instance-name>")' in text
+    # The spending cap: honest about what stops and what is still charged, and no figure.
+    assert "`budget_exhausted` (402, `PaymentRequiredError`)" in section
+    assert "running instances created with the key are stopped" in section
+    assert "Stopped instances and network volumes are still charged." in section

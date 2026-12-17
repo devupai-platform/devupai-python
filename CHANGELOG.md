@@ -2,6 +2,38 @@
 
 All notable changes to the `devupai` Python package are documented in this file.
 
+## [1.3.0]
+
+No breaking changes. Adds the automatic delete time of compute instances, the
+spending cap of the compute API key, the idempotency window, and a `name`
+filter for the instance list to `client.compute` on both `DevupAI` and
+`AsyncDevupAI`. Upgrade with `pip install --upgrade devupai`.
+
+### Added
+
+- `auto_terminate_after_minutes` on `instances.create()` (GPU and CPU): the
+  instance is deleted by itself that many minutes after its first start. It
+  is deleted at this time or shortly after. Charges end when it is deleted.
+  A value outside the allowed range raises `BadRequestError` with
+  the code `validation_error`, and the message names the range.
+- `auto_terminate_at` on every compute instance: Unix seconds, or `None` when
+  the create set no time.
+- `idempotency_window_hours`, `spending_cap_dzd`, and `spending_cap_used_dzd`
+  on `limits.retrieve()`. The two spending cap fields are `None` when the
+  compute API key has no cap.
+- `name` on `instances.list()`: only the instances whose `name` is exactly
+  this value.
+
+### Docs
+
+- README: the new create option, the `name` filter, the new limits fields,
+  and how long an `Idempotency-Key` is kept (`idempotency_window_hours`).
+- README: `budget_exhausted` (402, `PaymentRequiredError`) for a compute API
+  key that has reached its spending cap. The key can no longer create or
+  start instances or create volumes, the running instances created with the
+  key are stopped shortly after, and stopped instances and network volumes
+  are still charged.
+
 ## [1.2.0]
 
 No breaking changes. Adds `client.compute` for DEVUP Compute (GPU and CPU

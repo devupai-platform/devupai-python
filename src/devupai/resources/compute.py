@@ -51,6 +51,7 @@ if TYPE_CHECKING:
         ComputeCpuQuoteParams,
         ComputeGpuInstanceCreateParams,
         ComputeGpuQuoteParams,
+        ComputeInstanceName,
         ComputeInstanceStatusFilter,
         ComputeVolumeCreateParams,
         ComputeVolumeQuoteParams,
@@ -522,7 +523,9 @@ class ComputeLimitsResource(SyncAPIResource):
         max_retries: int | None = None,
     ) -> ComputeLimits:
         """Retrieves what the account can start now: live instances and network volumes against their limits, the
-        compute data terms, the first top-up and the balance.
+        compute data terms, the first top-up and the balance. It also gives how long an ``Idempotency-Key`` is kept
+        (``idempotency_window_hours``), and the spending cap of the compute API key that sends the request, with how
+        much of it is used.
 
         Example::
 
@@ -830,6 +833,7 @@ class ComputeInstancesWithResponse(SyncAPIResource):
         before: str | None = None,
         type: Literal["gpu", "cpu"] | None = None,
         status: ComputeInstanceStatusFilter | None = None,
+        name: ComputeInstanceName | None = None,
         extra_headers: Mapping[str, str] | None = None,
         timeout: float | None = None,
         max_retries: int | None = None,
@@ -838,7 +842,7 @@ class ComputeInstancesWithResponse(SyncAPIResource):
         response = self._send(
             "GET",
             _INSTANCES_PATH,
-            query=_query(limit=limit, after=after, before=before, type=type, status=status),
+            query=_query(limit=limit, after=after, before=before, type=type, status=status, name=name),
             credential="compute",
             options=options(timeout=timeout, max_retries=max_retries, extra_headers=extra_headers),
         )
@@ -971,7 +975,13 @@ class ComputeInstances(SyncAPIResource):
 
         Every attempt sends the same ``Idempotency-Key``: ``idempotency_key`` when given (letters, digits, ``_`` and
         ``-``), else a new UUID. After a timeout or a ``409 duplicate_request``, send the same create again with
-        ``idempotency_key=error.idempotency_key``: it never creates a second instance.
+        ``idempotency_key=error.idempotency_key``: while the key is kept (``idempotency_window_hours`` in
+        ``compute.limits.retrieve()``), it never creates a second instance.
+
+        ``auto_terminate_after_minutes`` deletes the instance by itself that many minutes after its first start; the
+        answer gives the time as ``auto_terminate_at``. It is deleted at this time or shortly after. Charges end when
+        it is deleted. A compute API key that has reached its spending cap raises
+        :class:`~devupai.PaymentRequiredError` with the code ``budget_exhausted``.
 
         Example::
 
@@ -996,11 +1006,15 @@ class ComputeInstances(SyncAPIResource):
         before: str | None = None,
         type: Literal["gpu", "cpu"] | None = None,
         status: ComputeInstanceStatusFilter | None = None,
+        name: ComputeInstanceName | None = None,
         extra_headers: Mapping[str, str] | None = None,
         timeout: float | None = None,
         max_retries: int | None = None,
     ) -> ComputeInstanceList:
         """Lists the instances, newest first. Page with ``after=page.last_id`` while ``page.has_more`` is ``True``.
+
+        ``name`` lists only the instances whose ``name`` is exactly this value: give each create its own ``name`` to
+        find its instance after an answer that did not reach you.
 
         Example::
 
@@ -1012,6 +1026,7 @@ class ComputeInstances(SyncAPIResource):
             before=before,
             type=type,
             status=status,
+            name=name,
             extra_headers=extra_headers,
             timeout=timeout,
             max_retries=max_retries,
@@ -1655,7 +1670,9 @@ class AsyncComputeLimitsResource(AsyncAPIResource):
         max_retries: int | None = None,
     ) -> ComputeLimits:
         """Retrieves what the account can start now: live instances and network volumes against their limits, the
-        compute data terms, the first top-up and the balance.
+        compute data terms, the first top-up and the balance. It also gives how long an ``Idempotency-Key`` is kept
+        (``idempotency_window_hours``), and the spending cap of the compute API key that sends the request, with how
+        much of it is used.
 
         Example::
 
@@ -1971,6 +1988,7 @@ class AsyncComputeInstancesWithResponse(AsyncAPIResource):
         before: str | None = None,
         type: Literal["gpu", "cpu"] | None = None,
         status: ComputeInstanceStatusFilter | None = None,
+        name: ComputeInstanceName | None = None,
         extra_headers: Mapping[str, str] | None = None,
         timeout: float | None = None,
         max_retries: int | None = None,
@@ -1979,7 +1997,7 @@ class AsyncComputeInstancesWithResponse(AsyncAPIResource):
         response = await self._send(
             "GET",
             _INSTANCES_PATH,
-            query=_query(limit=limit, after=after, before=before, type=type, status=status),
+            query=_query(limit=limit, after=after, before=before, type=type, status=status, name=name),
             credential="compute",
             options=options(timeout=timeout, max_retries=max_retries, extra_headers=extra_headers),
         )
@@ -2112,7 +2130,13 @@ class AsyncComputeInstances(AsyncAPIResource):
 
         Every attempt sends the same ``Idempotency-Key``: ``idempotency_key`` when given (letters, digits, ``_`` and
         ``-``), else a new UUID. After a timeout or a ``409 duplicate_request``, send the same create again with
-        ``idempotency_key=error.idempotency_key``: it never creates a second instance.
+        ``idempotency_key=error.idempotency_key``: while the key is kept (``idempotency_window_hours`` in
+        ``compute.limits.retrieve()``), it never creates a second instance.
+
+        ``auto_terminate_after_minutes`` deletes the instance by itself that many minutes after its first start; the
+        answer gives the time as ``auto_terminate_at``. It is deleted at this time or shortly after. Charges end when
+        it is deleted. A compute API key that has reached its spending cap raises
+        :class:`~devupai.PaymentRequiredError` with the code ``budget_exhausted``.
 
         Example::
 
@@ -2138,11 +2162,15 @@ class AsyncComputeInstances(AsyncAPIResource):
         before: str | None = None,
         type: Literal["gpu", "cpu"] | None = None,
         status: ComputeInstanceStatusFilter | None = None,
+        name: ComputeInstanceName | None = None,
         extra_headers: Mapping[str, str] | None = None,
         timeout: float | None = None,
         max_retries: int | None = None,
     ) -> ComputeInstanceList:
         """Lists the instances, newest first. Page with ``after=page.last_id`` while ``page.has_more`` is ``True``.
+
+        ``name`` lists only the instances whose ``name`` is exactly this value: give each create its own ``name`` to
+        find its instance after an answer that did not reach you.
 
         Example::
 
@@ -2154,6 +2182,7 @@ class AsyncComputeInstances(AsyncAPIResource):
             before=before,
             type=type,
             status=status,
+            name=name,
             extra_headers=extra_headers,
             timeout=timeout,
             max_retries=max_retries,

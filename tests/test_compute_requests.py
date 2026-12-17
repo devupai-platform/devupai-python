@@ -164,6 +164,7 @@ def test_a_create_body_holds_the_params_and_never_the_idempotency_key(client_kin
         "container_disk_gb": 1,
         "volume_disk_gb": 1,
         "network_volume": "vol_fixture0001",
+        "auto_terminate_after_minutes": 1,
     }
     invoke(method_of(client, "compute.instances.create"), idempotency_key="fixture-key-1", **params)
     assert api.calls[0].json() == params

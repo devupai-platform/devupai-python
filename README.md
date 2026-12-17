@@ -1271,9 +1271,16 @@ import os
 
 from devupai import DevupAI
 
-# Your own settings: disk and volume sizes in GB, a vCPU count, and a time
-# limit in seconds for one create.
-from your_settings import CONTAINER_DISK_GB, CREATE_TIMEOUT_SECONDS, VCPU_COUNT, VOLUME_SIZE_GB
+# Your own settings: disk and volume sizes in GB, a vCPU count, a time limit
+# in seconds for one create, and the minutes after which an instance is
+# deleted by itself.
+from your_settings import (
+    AUTO_TERMINATE_AFTER_MINUTES,
+    CONTAINER_DISK_GB,
+    CREATE_TIMEOUT_SECONDS,
+    VCPU_COUNT,
+    VOLUME_SIZE_GB,
+)
 
 client = DevupAI(compute_api_key=os.environ["DEVUP_COMPUTE_KEY"])
 ```
@@ -1305,10 +1312,19 @@ print(quote.running_per_hour_dzd, quote.stopped_per_hour_dzd)
 
 limits = client.compute.limits.retrieve()
 print(limits.live_instances, limits.max_live_instances, limits.balance_dzd)
+print(limits.idempotency_window_hours)
+print(limits.spending_cap_dzd, limits.spending_cap_used_dzd)
 ```
 
 A quote creates nothing. `type="volume"` prices a network volume and returns
 a `ComputeVolumeQuote`.
+
+`limits.idempotency_window_hours` is how long an `Idempotency-Key` of a create
+is kept after its first use, in hours. `limits.spending_cap_dzd` is the
+spending cap of the compute API key that sends the request, and
+`limits.spending_cap_used_dzd` is what the instances and volumes created with
+that key have been charged so far, less refunds; both are `None` when the key
+has no cap.
 
 ### Instances
 
@@ -1318,8 +1334,9 @@ UUID. When a create raises an error, its key is on the error as
 `err.idempotency_key`, connection errors and timeouts included. If your own
 code may cancel a create (for example with `asyncio.timeout()`), pass your own
 `idempotency_key`, so you know the key to send again. After a timeout, or a `409` with the code
-`duplicate_request`, send the same create again with that key: the API answers
-with the instance the first request created, never a second one.
+`duplicate_request`, send the same create again with that key: while the key
+is kept (see `idempotency_window_hours` in `/v1/compute/limits`), the API
+answers with the instance the first request created, never a second one.
 
 ```python
 from devupai import APITimeoutError, ConflictError
@@ -1337,8 +1354,9 @@ try:
 except (APITimeoutError, ConflictError) as err:
     if isinstance(err, ConflictError) and err.code != "duplicate_request":
         raise
-    # The same key: the API never creates a second instance for it. After
-    # duplicate_request the first request is still running: wait a moment first.
+    # The same key, while it is kept: the API never creates a second instance
+    # for it. After duplicate_request the first request is still running: wait
+    # a moment first.
     instance = client.compute.instances.create(
         **params, idempotency_key=err.idempotency_key, timeout=CREATE_TIMEOUT_SECONDS
     )
@@ -1349,7 +1367,25 @@ cpu_instance = client.compute.instances.create(
     vcpu_count=VCPU_COUNT,
     idempotency_key="<your-order-id>",
 )
+
+# Deleted by itself AUTO_TERMINATE_AFTER_MINUTES minutes after its first start.
+timed_instance = client.compute.instances.create(
+    type="cpu",
+    cpu_type="<cpu-type-id>",
+    vcpu_count=VCPU_COUNT,
+    name="<instance-name>",
+    auto_terminate_after_minutes=AUTO_TERMINATE_AFTER_MINUTES,
+)
+print(timed_instance.auto_terminate_at)  # Unix seconds
 ```
+
+`auto_terminate_after_minutes` (GPU and CPU) deletes the instance by itself
+that many minutes after its first start. `auto_terminate_at` on every instance
+gives that time in Unix seconds, or `None` when the create set no time. It is
+deleted at this time or shortly after. Charges end when it is deleted. A stop
+and a start do not move the time. A value
+outside the allowed range raises `BadRequestError` with the code
+`validation_error`; the message names the range.
 
 The create answer carries the sign-in credential of the instance once. Read it
 there, or later with `instances.credentials.retrieve()`, and keep it in your
@@ -1374,6 +1410,14 @@ while True:
     if not page.has_more:
         break
     after = page.last_id
+```
+
+`name=` lists only the instances whose `name` is exactly that value. Give each
+create its own `name` to find its instance after an answer that did not reach
+you:
+
+```python
+found = client.compute.instances.list(name="<instance-name>")
 ```
 
 ```python
@@ -1439,6 +1483,14 @@ letters, digits, `_`, or `-`. The compute error codes are part of
 `insufficient_capacity`, `invalid_instance_state`, and `duplicate_request`
 (409). Each is listed at
 [docs.devupai.com/docs/errors](https://docs.devupai.com/docs/errors).
+
+`budget_exhausted` (402, `PaymentRequiredError`) means the compute API key has
+reached its spending cap. The key can no longer create or start instances or
+create volumes, and the running instances created with the key are stopped
+shortly after. Stopped instances and network volumes are still charged. Raise
+or remove the cap in your DEVUP AI account, or use another compute API key;
+`limits.retrieve()` shows the cap and how much of it is used. A `402` is never
+sent again by the SDK.
 
 ---
 
@@ -1709,7 +1761,7 @@ class. Every class below except `DevupWebhookVerificationError` and
 | ------------------------------- | ---------- | ----- |
 | `BadRequestError`               | 400        | The request is not valid as sent; `code` names the reason. |
 | `AuthenticationError`           | 401        | Missing or invalid API key. |
-| `PaymentRequiredError`          | 402        | The balance does not cover the request (`insufficient_balance`), or a scoped credential reached its budget (`budget_exhausted`). From `client.compute`: the first top-up is not done, or the balance does not cover the request (`compute_top_up_required`). |
+| `PaymentRequiredError`          | 402        | The balance does not cover the request (`insufficient_balance`), or a scoped credential reached its budget (`budget_exhausted`). From `client.compute`: the first top-up is not done, or the balance does not cover the request (`compute_top_up_required`), or the compute API key has reached its spending cap (`budget_exhausted`). |
 | `PermissionDeniedError`         | 403        | The key cannot use this resource. From `images.download()`: the link has expired; generate the file again. |
 | `NotFoundError`                 | 404        | For example, an unknown model. |
 | `ConflictError`                 | 409        | The outcome of this request is not confirmed yet (`request_outcome_pending`). Do not send it again: contact support with `request_id`. From `client.compute`: a create with the same `Idempotency-Key` is still running (`duplicate_request`: send it again later with `idempotency_key=err.idempotency_key`), or the instance or volume is not in a state that allows the call (for example `invalid_instance_state`, `insufficient_capacity`, `network_volume_in_use`). |

@@ -432,6 +432,9 @@ COMPUTE_LIMITS: dict[str, object] = {
     "access_restricted": False,
     "balance_dzd": 10.5,
     "ssh_key_set": False,
+    "idempotency_window_hours": 1,
+    "spending_cap_dzd": None,
+    "spending_cap_used_dzd": None,
 }
 
 _USAGE_SUMS: dict[str, object] = {
@@ -484,6 +487,7 @@ COMPUTE_INSTANCE: dict[str, object] = {
     "created_at": 1,
     "started_at": 1,
     "ended_at": None,
+    "auto_terminate_at": None,
 }
 
 #: The obviously fake secret of the credential fixtures.

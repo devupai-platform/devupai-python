@@ -698,6 +698,23 @@ def _check_sync_compute(client: DevupAI) -> None:
     assert_type(compute.quotes.with_response.create(type="volume", size_gb=1), APIResponse[ComputeVolumeQuote])
     assert_type(compute.volumes.with_response.delete(VOLUME_ID), APIResponse[ComputeVolumeDeleted])
     assert_type(compute.instances.charges.with_response.list(INSTANCE_ID), APIResponse[ComputeChargeList])
+    # 1.3.0: the automatic delete time, the exact-match name filter and the new limits fields.
+    auto = compute.instances.create(type="cpu", cpu_type="fixture-cpu", vcpu_count=1, auto_terminate_after_minutes=1)
+    assert_type(auto, ComputeCreatedInstance)
+    assert_type(auto.auto_terminate_at, int | None)
+    assert_type(
+        compute.instances.create(
+            type="gpu", gpu_type="fixture-gpu", template="fixture-template", auto_terminate_after_minutes=1
+        ),
+        ComputeCreatedInstance,
+    )
+    assert_type(compute.instances.retrieve(INSTANCE_ID).auto_terminate_at, int | None)
+    assert_type(compute.instances.list(name="fixture-instance"), ComputeInstanceList)
+    assert_type(compute.instances.with_response.list(name="fixture-instance"), APIResponse[ComputeInstanceList])
+    limits = compute.limits.retrieve()
+    assert_type(limits.idempotency_window_hours, int)
+    assert_type(limits.spending_cap_dzd, float | None)
+    assert_type(limits.spending_cap_used_dzd, float | None)
 
 
 async def _check_async_compute(client: AsyncDevupAI) -> None:
@@ -733,6 +750,19 @@ async def _check_async_compute(client: AsyncDevupAI) -> None:
         APIResponse[ComputeCreatedInstance],
     )
     assert_type(await compute.instances.load.with_response.retrieve(INSTANCE_ID), APIResponse[ComputeLoadSeries])
+    # 1.3.0: the automatic delete time, the exact-match name filter and the new limits fields.
+    auto = await compute.instances.create(
+        type="gpu", gpu_type="fixture-gpu", template="fixture-template", auto_terminate_after_minutes=1
+    )
+    assert_type(auto.auto_terminate_at, int | None)
+    assert_type(await compute.instances.list(name="fixture-instance"), ComputeInstanceList)
+    assert_type(
+        await compute.instances.with_response.list(name="fixture-instance"), APIResponse[ComputeInstanceList]
+    )
+    limits = await compute.limits.retrieve()
+    assert_type(limits.idempotency_window_hours, int)
+    assert_type(limits.spending_cap_dzd, float | None)
+    assert_type(limits.spending_cap_used_dzd, float | None)
 
 
 def test_typing_module_imports() -> None:
