@@ -1,7 +1,7 @@
 openapi: 3.2.0
 info:
   title: DEVUP AI API
-  version: 1.11.0
+  version: 1.11.1
   description: >
     The DEVUP AI API provides one API with OpenAI-compatible
     interfaces for chat completions, embeddings, model listing, and selected
@@ -4170,9 +4170,9 @@ paths:
         listed for the instance type answers 400 `validation_error`.
 
 
-        With `auto_terminate_after_minutes`, the instance gets a delete time, `auto_terminate_at`.
-        It is deleted at this time or shortly after. Charges end when it is deleted. A compute API key
-        that has reached its spending cap cannot create an instance (402 `budget_exhausted`).
+        With `auto_terminate_after_minutes`, the instance gets a delete time, `auto_terminate_at`. It is deleted at this time or shortly after. Charges end when
+        it is deleted. A compute API key that has reached its spending cap cannot create an instance (402 `budget_exhausted`). The same answer is given when
+        the part of the cap that is left does not cover the minimum running time of the new instance, counted together with the other instances and volumes created with the key.
       tags: [Compute instances]
       security:
         - ComputeKeyAuth: []
@@ -4257,12 +4257,12 @@ paths:
         '401': { $ref: '#/components/responses/ComputeUnauthorized' }
         '402':
           description: >
-            The account cannot start compute now: the first top-up is not done
-            (`compute_top_up_required`), or the balance does not cover one hour
-            of this configuration (`insufficient_balance`). Add funds, then
-            send the request again. `budget_exhausted`: the compute API key has
-            reached its spending cap; nothing is created. Raise or remove the
-            cap, or use another compute API key.
+            The account cannot start compute now: the first top-up is not done (`compute_top_up_required`), or the
+            balance does not cover one hour of this configuration (`insufficient_balance`). Add funds, then send the
+            request again. `budget_exhausted`: the compute API key has reached its spending cap, or the part of the
+            cap that is left does not cover the minimum running time of this instance, counted together with the
+            other instances and volumes created with the key; nothing is created. Raise or remove the cap, or use
+            another compute API key.
           headers:
             x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
           content:
@@ -4539,15 +4539,15 @@ paths:
       operationId: startComputeInstance
       summary: Start an instance
       description: >
-        Starts one of your `stopped` instances. The answer is the instance,
-        usually `pending`; poll `GET /v1/compute/instances/{id}` until it is
-        `running`. The same account checks as a create apply (compute data
-        terms, first top-up, one hour of the configuration in the balance,
-        the live instance limit). A compute API key that has reached its
-        spending cap cannot start an instance (402 `budget_exhausted`).
-        Starting an instance that is `pending` or `running` answers 200 with
-        the instance unchanged, so a retry is safe. The request body is not
-        read.
+        Starts one of your `stopped` instances. The answer is the instance, usually `pending`; poll
+        `GET /v1/compute/instances/{id}` until it is `running`. The same account checks as a create apply
+        (compute data terms, first top-up, one hour of the configuration in the balance, the live instance
+        limit). A compute API key that has reached its spending cap cannot start an instance (402
+        `budget_exhausted`). The same answer is given when the part of the cap that is left does not cover
+        the minimum running time of the instance, counted together with the other instances and volumes
+        created with the key. When the instance was created with another compute API key that has a spending
+        cap, the cap of the key that created the instance is checked the same way. Starting an instance that
+        is `pending` or `running` answers 200 with the instance unchanged, so a retry is safe. The request body is not read.
       tags: [Compute instances]
       security:
         - ComputeKeyAuth: []
@@ -4568,12 +4568,12 @@ paths:
         '401': { $ref: '#/components/responses/ComputeUnauthorized' }
         '402':
           description: >
-            The first top-up is not done (`compute_top_up_required`), or the
-            balance does not cover one hour of this configuration
-            (`insufficient_balance`). Add funds, then send the request again.
-            `budget_exhausted`: the compute API key has reached its spending
-            cap; the instance is not started. Raise or remove the cap, or use
-            another compute API key.
+            The first top-up is not done (`compute_top_up_required`), or the balance does not
+            cover one hour of this configuration (`insufficient_balance`). Add funds, then send
+            the request again. `budget_exhausted`: the compute API key has reached its spending
+            cap, or the part of the cap that is left does not cover the minimum running time of
+            the instance (the cap of the key that created the instance is checked too); the
+            instance is not started. Raise or remove the cap, or use another compute API key.
           headers:
             x-request-id: { $ref: '#/components/headers/ComputeRequestId' }
           content:
@@ -6617,7 +6617,7 @@ components:
       summary: Spending cap of the key reached
       value:
         error:
-          message: This compute API key has reached its spending cap. Instances created with this key are stopped shortly after the cap is reached. To create or start more, raise or remove the cap in your DEVUP AI account, or use another compute API key. GET /v1/compute/limits shows the cap and how much of it is used.
+          message: This compute API key has reached its spending cap, or the amount left cannot cover a minimum running time. For a start, the cap of the key that created the instance also applies. To create or start more, raise or remove the cap in your DEVUP AI account, or use another compute API key. GET /v1/compute/limits shows the cap and how much of it is used.
           type: devup_error
           code: budget_exhausted
     ComputeErrorConsentRequired:
