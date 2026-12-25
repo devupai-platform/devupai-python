@@ -1,7 +1,7 @@
 openapi: 3.2.0
 info:
   title: DEVUP AI API
-  version: 1.11.2
+  version: 1.11.3
   description: >
     The DEVUP AI API provides one API with OpenAI-compatible
     interfaces for chat completions, embeddings, model listing, and selected
@@ -103,9 +103,9 @@ paths:
         Generates a model response for the given conversation. Supports
         streaming via `stream: true` (SSE). Non-streaming responses include a
         `_devup` billing metadata object; a stream carries it on its last chunk,
-        the one with `usage`. The request body can be up to
-        10,485,760 bytes (10 MiB), Base64-encoded image and PDF data included;
-        a larger body returns HTTP 413 `payload_too_large`.
+        the one with `usage`. The request body can be up to 10,485,760 bytes (10 MiB), Base64-encoded image and PDF
+        data included; a larger body returns HTTP 413 `payload_too_large`. It can have at most 256 top-level fields and
+        at most 256 levels of nested objects and arrays (the body is level 1); more returns HTTP 400 `invalid_request_body`.
       tags: [Chat]
       requestBody:
         required: true
@@ -466,9 +466,9 @@ paths:
         Notices describe what the chat request would do with this body and are
         returned both in `notices` and in the `X-DEVUP-Warnings` header.
 
-        The request body can be up to 10,485,760 bytes (10 MiB), Base64-encoded
-        image and PDF data included; a larger body returns HTTP 413
-        `payload_too_large`.
+        The request body can be up to 10,485,760 bytes (10 MiB), Base64-encoded image and PDF data included; a larger
+        body returns HTTP 413 `payload_too_large`. It can have at most 256 top-level fields and at most 256 levels of
+        nested objects and arrays (the body is level 1); more returns HTTP 400 `invalid_request_body`.
       tags: [Chat]
       requestBody:
         required: true
@@ -583,8 +583,8 @@ paths:
         returns a Responses object with a `_devup` billing metadata object; a
         stream carries it on its `response.completed` or `response.incomplete`
         event.
-        The request body can be up to 10,485,760 bytes (10 MiB); a larger body
-        returns HTTP 413 `payload_too_large`.
+        The request body can be up to 10,485,760 bytes (10 MiB); a larger body returns HTTP 413 `payload_too_large`. It can
+        have at most 256 levels of nested objects and arrays (the body is level 1); more returns HTTP 400 `invalid_request_body`.
       tags: [Responses]
       requestBody:
         required: true
@@ -823,11 +823,11 @@ paths:
         their exact `id` from `GET /v1/models`; a name that is not in the catalog
         returns HTTP 404 `not_found_error`. Usage is billed per token, as on
         `POST /v1/chat/completions`. Supports streaming via `stream: true`
-        (Server-Sent Events). The request body can be up to 10,485,760 bytes
-        (10 MiB). Authenticate with the API key in the `x-api-key` header or as
-        `Authorization: Bearer`; when both are sent, `x-api-key` is used.
-        Replies and errors use the Messages format: an error body is a
-        `MessagesErrorResponse`, not an `ErrorResponse`.
+        (Server-Sent Events). The request body can be up to 10,485,760 bytes (10 MiB). It can have at most 256 top-level
+        fields, at most 256 levels of nested objects and arrays (the body is level 1) and at most 10,240 `tools`; more
+        returns HTTP 400 `invalid_request_error`. Authenticate with the API key in the `x-api-key` header or as
+        `Authorization: Bearer`; when both are sent, `x-api-key` is used. Replies and errors use the Messages format:
+        an error body is a `MessagesErrorResponse`, not an `ErrorResponse`.
       tags: [Messages]
       security:
         - ApiKeyHeader: []
@@ -919,10 +919,10 @@ paths:
             x-client-request-id:
               $ref: '#/components/headers/XClientRequestId'
           description: >
-            Invalid request body or parameters (`invalid_request_error`): for
-            example a body that is not valid JSON, a missing `model` or `messages`,
-            a `max_tokens` above the model's `max_output_tokens`, or a feature the
-            model does not support.
+            Invalid request body or parameters (`invalid_request_error`): for example a body that is not valid JSON or is
+            above a limit of this endpoint, a missing `model` or `messages`, a user image block without `source`, an
+            assistant text block without `text`, `tools` that is not an array, a `max_tokens` above the model's
+            `max_output_tokens`, or a feature the model does not support.
           content:
             application/json:
               schema:
@@ -970,8 +970,8 @@ paths:
             x-client-request-id:
               $ref: '#/components/headers/XClientRequestId'
           description: >
-            No API key, or a key that is invalid, deactivated, expired or revoked
-            (`authentication_error`). Send the key in the `x-api-key` header or as
+            No API key, or a key that is invalid, deactivated, expired or revoked (`authentication_error`). A request
+            whose body also has an error gets this answer. Send the key in the `x-api-key` header or as
             `Authorization: Bearer`.
           content:
             application/json:
@@ -10069,8 +10069,8 @@ components:
     MessagesRequest:
       type: object
       description: >
-        A request in the Messages format. Fields not listed here are accepted and
-        do not change the reply.
+        A request in the Messages format, with at most 256 top-level fields. Fields
+        not listed here are accepted and do not change the reply.
       required: [model, messages]
       properties:
         model:
@@ -10127,8 +10127,8 @@ components:
         tools:
           type: array
           description: >
-            Tools the model may call. A model without tool support returns HTTP 400
-            `invalid_request_error`.
+            Tools the model may call, at most 10,240. A longer list, or a model
+            without tool support, returns HTTP 400 `invalid_request_error`.
           items:
             type: object
             required: [name, input_schema]
