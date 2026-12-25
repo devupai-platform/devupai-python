@@ -1874,8 +1874,8 @@ processed and the request is not charged. For large input images or video
 media, send an `https://` URL instead of the file.
 
 Some arrays have a limit too: chat `messages` takes up to 512 entries and
-embeddings `input` up to 2,048 texts. A longer array returns HTTP 400
-`payload_too_large`, raised as `BadRequestError`.
+embeddings `input` up to 1,024 texts; some models take up to 2,048. A longer
+array returns HTTP 400 `payload_too_large`, raised as `BadRequestError`.
 
 ---
 
